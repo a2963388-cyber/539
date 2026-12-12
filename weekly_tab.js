@@ -1,0 +1,95 @@
+// 📅 每週分頁（三個網頁共用）— 2026-12-12
+// 資料來自 data_weekly.js（weekly_scan.py 產生，每週一把上一週算進來）。描述性統計，不是預測，不構成任何選號建議。
+(function () {
+  const f2 = n => String(n).padStart(2, '0');
+  const md = s => s.slice(5).replace('-', '/');
+  const CSS = `
+  .wk-wrap{display:flex;flex-direction:column;gap:14px}
+  .wk-card{background:var(--card,#fff);border:1px solid var(--border,#e2e8f0);border-radius:12px;padding:14px 16px}
+  .wk-card h3{margin:0 0 8px;font-size:1rem}
+  .wk-note{font-size:.8rem;color:var(--muted,#475569);line-height:1.55}
+  .wk-warn{background:rgba(59,130,246,.08);border-left:4px solid #3b82f6}
+  .wk-ball{display:inline-flex;align-items:center;justify-content:center;min-width:26px;height:26px;font-size:.8rem;font-weight:700;margin:2px;border-radius:50%;background:var(--bg,#f0f4f8)}
+  .wk-ball small{font-size:.6rem;font-weight:600;margin-left:1px;opacity:.7}
+  .wk-st{display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px dashed var(--border,#e2e8f0);flex-wrap:wrap}
+  .wk-st:first-of-type{border-top:none}
+  .wk-big{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:50%;font-weight:800;font-size:1rem;background:#16a34a;color:#fff}
+  .wk-bar{display:flex;gap:2px}
+  .wk-bar i{display:block;width:10px;height:14px;border-radius:2px;background:var(--border,#e2e8f0)}
+  .wk-bar i.on{background:#16a34a}
+  .wk-odds{font-size:.75rem;color:var(--muted,#475569);margin-left:auto}
+  .wk-grid{overflow-x:auto}
+  .wk-grid table{border-collapse:collapse;font-size:.72rem;font-variant-numeric:tabular-nums}
+  .wk-grid th,.wk-grid td{padding:2px 3px;text-align:center;white-space:nowrap}
+  .wk-grid th{font-weight:600;color:var(--muted,#475569)}
+  .wk-grid td.c{width:22px;height:18px}
+  .wk-grid td.c span{display:block;border-radius:3px;height:16px;line-height:16px;color:#fff;font-weight:700}
+  .wk-grid td.n{font-weight:700;text-align:right;padding-right:6px}
+  .wk-grid tr.all td.n{color:#16a34a}
+  .wk-grid td.k{font-weight:700;padding-left:6px}
+  .wk-grid td.cur span{outline:1px dashed #94a3b8}
+  .wk-sort{display:flex;gap:6px;margin-bottom:6px}
+  .wk-sort button{border:1px solid var(--border,#e2e8f0);background:none;border-radius:999px;padding:3px 10px;font-size:.78rem;cursor:pointer;color:inherit}
+  .wk-sort button.on{background:var(--primary,#16a34a);color:#fff;border-color:transparent}
+  `;
+  let sortBy = 'k';
+
+  const shade = c => c >= 3 ? '#15803d' : c === 2 ? '#22c55e' : '#86efac';
+
+  function odds(x) {
+    if (x.exp >= 0.3) return `純隨機下本來就預期約 ${x.exp.toFixed(1)} 顆號碼能連這麼久`;
+    return `純隨機下大約 ${Math.round(1 / x.exp)} 次統計才會有 1 顆連這麼久`;
+  }
+
+  window.renderWeekly = function (el, game) {
+    const W = window.WEEKLY;
+    if (!W) { el.innerHTML = '<div class="wk-card">每週資料還沒載入（data_weekly.js）。</div>'; return; }
+    const G = W.games[game], L = G.latest, weeks = G.weeks;
+    const span = w => `${md(w.start)}～${md(w.end)}`;
+    const ballsOf = w => w.nums.map(n => `<span class="wk-ball">${f2(n)}${w.cnt[n] > 1 ? `<small>×${w.cnt[n]}</small>` : ''}</span>`).join('');
+
+    // 號碼 × 週 方格：最舊在左、最新在右，本週進行中放最右邊（虛線，不計分）
+    const cols = weeks.slice().reverse();
+    const cur = G.current;
+    const rows = G.hit.slice().sort((a, b) => sortBy === 'k' ? (b.k - a.k || a.n - b.n) : a.n - b.n);
+    const grid = `<table><tr><th>號碼</th>${cols.map(w => `<th title="${w.start}～${w.end}，${w.draws} 期">${md(w.start)}</th>`).join('')}
+      ${cur ? '<th title="本週進行中，不計入">本週</th>' : ''}<th>週數</th></tr>
+      ${rows.map(r => `<tr class="${r.k === cols.length ? 'all' : ''}"><td class="n">${f2(r.n)}</td>
+        ${cols.map(w => { const c = w.cnt[r.n] || 0; return `<td class="c">${c ? `<span style="background:${shade(c)}">${c > 1 ? c : ''}</span>` : ''}</td>`; }).join('')}
+        ${cur ? (() => { const c = cur.cnt[r.n] || 0; return `<td class="c cur">${c ? `<span style="background:${shade(c)};opacity:.55">${c > 1 ? c : ''}</span>` : '<span></span>'}</td>`; })() : ''}
+        <td class="k">${r.k}/${cols.length}</td></tr>`).join('')}</table>`;
+
+    el.innerHTML = `<style>${CSS}</style><div class="wk-wrap">
+      <div class="wk-card wk-warn"><div class="wk-note">📅 <b>每週開出統計</b>：一週＝台灣時間星期一～星期日，<b>每週一把上一週算進來</b>（一個禮拜統計一次）。
+        ${game === 'f5' ? 'F5 以台灣公布日期（美國日期＋1 天）分週。' : ''}${G.special ? '六合<b>含特別號</b>（「有沒有出現」口徑）。' : ''}
+        一個號碼一週至少開一次的機率約 <b>${Math.round(G.week_p * 100)}%</b>，所以「連好幾週都有開」本來就常見，每列都附純隨機的參考值。
+        <b>這是描述，不是預測</b>：連開過不代表下週更容易或更不容易開，不構成任何選號建議。<br>資料更新：${W.generated}</div></div>
+
+      <div class="wk-card"><h3>🔥 連續每週都有開（到 ${span(L)} 為止，連 ${G.min_streak} 週以上）</h3>
+        ${G.streaks.length ? G.streaks.map(x => `<div class="wk-st"><span class="wk-big">${f2(x.n)}</span>
+          <span><b>連續 ${x.weeks} 週</b><br><span class="wk-note">從 ${md(x.since)} 那週起</span></span>
+          <span class="wk-bar">${Array.from({ length: Math.min(x.weeks, 20) }, () => '<i class="on"></i>').join('')}</span>
+          <span class="wk-odds">${odds(x)}</span></div>`).join('')
+          : `<div class="wk-note">目前沒有號碼連續 ${G.min_streak} 週以上都開出。</div>`}
+      </div>
+
+      <div class="wk-card"><h3>🗓️ 上一週開出的號碼（${span(L)}，${L.draws} 期，共 ${L.nums.length} 顆）</h3>
+        <div>${ballsOf(L)}</div><div class="wk-note">×2、×3＝那週開了幾次。</div>
+        ${cur ? `<h3 style="margin-top:12px">⏳ 本週進行中（${span(cur)}，已開 ${cur.draws} 期）</h3><div>${ballsOf(cur)}</div>
+        <div class="wk-note">本週還沒結束，下週一才正式算進統計。</div>` : ''}
+      </div>
+
+      <div class="wk-card"><h3>📊 最近 ${cols.length} 週，每個號碼有幾週開出</h3>
+        <div class="wk-sort"><button class="${sortBy === 'k' ? 'on' : ''}" onclick="window.__wkSort('k','${game}')">週數多→少</button>
+          <button class="${sortBy === 'n' ? 'on' : ''}" onclick="window.__wkSort('n','${game}')">號碼順序</button></div>
+        <div class="wk-note">綠格＝那週有開（深綠＝開 2 次以上，數字是次數）。欄位是每週的星期一日期，最右邊是最新。純隨機下平均每個號碼約 ${(G.week_p * cols.length).toFixed(1)} 週。</div>
+        <div class="wk-grid">${grid}</div></div>
+    </div>`;
+  };
+  window.__wkSort = function (k, game) { sortBy = k; window.renderWeekly(document.getElementById('content'), game); };
+})();
+
+// 網址帶 #weekly 直接開每週分頁
+window.addEventListener('load', function () {
+  if (location.hash === '#weekly' && typeof window.go === 'function') window.go('weekly');
+});

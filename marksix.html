@@ -180,6 +180,7 @@ input, select, textarea { font-size: 16px !important; }  /* iOS 聚焦自動放�
   <button class="tab-btn" onclick="go('track')">🏆 中獎追蹤</button>
   <button class="tab-btn" onclick="go('companion')">🤝 同伴</button>
   <button class="tab-btn" onclick="go('coinc')">🎲 巧合</button>
+  <button class="tab-btn" onclick="go('weekly')">📅 每週</button>
 </nav>
 
 <main id="content"></main>
@@ -187,6 +188,8 @@ input, select, textarea { font-size: 16px !important; }  /* iOS 聚焦自動放�
 <script>document.write('<script src="data_m6.js?v=' + Date.now() + '"><\/script>');</script>
 <script>document.write('<script src="data_coinc.js?v=' + Date.now() + '"><\/script>');</script>
 <script src="coinc_tab.js?v=20261212b"></script>
+<script>document.write('<script src="data_weekly.js?v=' + Date.now() + '"><\/script>');</script>
+<script src="weekly_tab.js?v=20261212b"></script>
 <script>
 // ── CONSTANTS ──────────────────────────────────────────────
 const Z = n => n<=12?1:n<=24?2:n<=36?3:4;
@@ -440,7 +443,7 @@ function applySort(arr, tid, defCol, defDir) {
 function go(t){
   tab=t;
   document.querySelectorAll('.tab-btn').forEach((b,i)=>{
-    b.classList.toggle('active',['report','pick','annual','stats','records','settings','track','companion','coinc'][i]===t);
+    b.classList.toggle('active',['report','pick','annual','stats','records','settings','track','companion','coinc','weekly'][i]===t);
   });
   render();
 }
@@ -456,6 +459,7 @@ function render(){
   else if(tab==='track') renderTrack(el);
   else if(tab==='companion') renderCompanion(el);
   else if(tab==='coinc') renderCoinc(el,'m6');
+  else if(tab==='weekly') renderWeekly(el,'m6');
   else renderSettings(el);
 }
 

@@ -273,6 +273,13 @@ def c1_track(recs):
 
 
 def main():
+    # 2026-12-12：順便產生「📅 每週」分頁資料（weekly_scan.py），雲端 workflow 不用改
+    try:
+        import weekly_scan
+        wk_changed = weekly_scan.build()
+    except Exception as e:  # 每週統計壞掉不可拖垮巧合雷達
+        print("⚠️ 每週統計失敗：", e)
+        wk_changed = False
     recs = {g: load_rec(GAMES[g]["file"]) for g in GAMES}
     out = dict(
         generated=datetime.now().strftime("%Y-%m-%d %H:%M"),
@@ -289,16 +296,19 @@ def main():
           "window.COINC = " + json.dumps(out, ensure_ascii=False, separators=(",", ":")) + ";\n")
     old = open(OUT, encoding="utf-8").read() if os.path.exists(OUT) else ""
     strip = lambda s: re.sub(r'"generated":"[^"]*",', "", s)
-    if strip(old) == strip(js):
+    coinc_changed = strip(old) != strip(js)
+    if not coinc_changed:
         print("巧合雷達：沒有變動")
-        return
-    open(OUT, "w", encoding="utf-8").write(js)
+        if not wk_changed:
+            return
+    else:
+        open(OUT, "w", encoding="utf-8").write(js)
     n_items = sum(len(v["items"]) for v in out["games"].values())
-    print("巧合雷達：已更新 data_coinc.js（%d 條單期巧合、%d 天跨彩種）" % (n_items, len(out["cross"])))
+    if coinc_changed: print("巧合雷達：已更新 data_coinc.js（%d 條單期巧合、%d 天跨彩種）" % (n_items, len(out["cross"])))
     if "--no-push" in sys.argv:
         return
     try:
-        subprocess.run(["git", "add", "data_coinc.js"], cwd=HOME, check=True)
+        subprocess.run(["git", "add", "data_coinc.js", "data_weekly.js"], cwd=HOME, check=True)
         subprocess.run(["git", "commit", "-m", "巧合雷達更新 " + out["generated"]], cwd=HOME, check=True, capture_output=True)
         subprocess.run(["git", "push"], cwd=HOME, check=True, capture_output=True)
         print("巧合雷達：已推上線")
