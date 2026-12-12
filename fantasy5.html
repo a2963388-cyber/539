@@ -177,11 +177,14 @@ input, select, textarea { font-size: 16px !important; }  /* iOS 聚焦自動放�
   <button class="tab-btn" onclick="go('settings')">⚙️ 設定</button>
   <button class="tab-btn" onclick="go('track')">🏆 中獎追蹤</button>
   <button class="tab-btn" onclick="go('companion')">🤝 同伴</button>
+  <button class="tab-btn" onclick="go('coinc')">🎲 巧合</button>
 </nav>
 
 <main id="content"></main>
 
 <script>document.write('<script src="data_f5.js?v=' + Date.now() + '"><\/script>');</script>
+<script>document.write('<script src="data_coinc.js?v=' + Date.now() + '"><\/script>');</script>
+<script src="coinc_tab.js?v=20261212"></script>
 <script>
 // ── CONSTANTS ──────────────────────────────────────────────
 const Z = n => n<=9?1:n<=19?2:n<=29?3:4;
@@ -432,7 +435,7 @@ function applySort(arr, tid, defCol, defDir) {
 function go(t){
   tab=t;
   document.querySelectorAll('.tab-btn').forEach((b,i)=>{
-    b.classList.toggle('active',['report','pick','annual','stats','records','settings','track','companion'][i]===t);
+    b.classList.toggle('active',['report','pick','annual','stats','records','settings','track','companion','coinc'][i]===t);
   });
   render();
 }
@@ -447,6 +450,7 @@ function render(){
   else if(tab==='records') renderRecords(el);
   else if(tab==='track') renderTrack(el);
   else if(tab==='companion') renderCompanion(el);
+  else if(tab==='coinc') renderCoinc(el,'f5');
   else renderSettings(el);
 }
 

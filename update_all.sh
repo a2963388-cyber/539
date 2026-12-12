@@ -7,4 +7,6 @@ echo "════ $(date '+%F %H:%M:%S') update_all 開始 ════"
 /usr/bin/python3 /Users/dujunyang/539/539_fetch.py
 /usr/bin/python3 /Users/dujunyang/539/fantasy5_fetch.py
 /usr/bin/python3 /Users/dujunyang/539/marksix_fetch.py
+# 2026-12-12：三個 fetch 之後掃巧合雷達（data_coinc.js，三個網頁「🎲 巧合」分頁用；描述性、不影響選號）
+/usr/bin/python3 /Users/dujunyang/539/coincidence_scan.py
 echo "════ $(date '+%F %H:%M:%S') update_all 結束 ════"
