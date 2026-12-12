@@ -1,0 +1,44 @@
+# 彩券雲端排程（2026-12-12）：電腦關機、蓋上也照跑。
+# 抓三彩種開獎 → 自動兌獎與下期號碼（各 fetch 自己 commit/push）→ 巧合雷達。
+# 時間＝台灣 10:40／11:40／13:40／16:40／22:40／23:40，跟 Mac 的 com.lottery.update（整點／23:15）錯開。
+name: lottery-update
+on:
+  schedule:
+    - cron: '40 2,3,5,8,14,15 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: lottery-update
+  cancel-in-progress: false
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TZ: Asia/Taipei
+      PYTHONUNBUFFERED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -q requests beautifulsoup4
+      - name: 雲端沒有 Mac 通知，用 GitHub 警告代替
+        run: |
+          mkdir -p "$HOME/stub"
+          printf '#!/bin/sh\necho "::warning title=彩券更新警告::$*"\n' > "$HOME/stub/osascript"
+          chmod +x "$HOME/stub/osascript"
+          echo "$HOME/stub" >> "$GITHUB_PATH"
+      - name: git 身分
+        run: |
+          git config user.name "lottery-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      - name: 抓開獎＋巧合雷達
+        run: |
+          for s in 539_fetch.py fantasy5_fetch.py marksix_fetch.py coincidence_scan.py; do
+            echo "::group::$s"
+            git pull -q --rebase || true
+            python "$s" || echo "::warning::$s 執行失敗"
+            echo "::endgroup::"
+          done
