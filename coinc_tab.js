@@ -106,3 +106,8 @@
   };
   window.__czFilt = function (k, game) { filt = k; window.renderCoinc(document.getElementById('content'), game); };
 })();
+
+// 網址帶 #coinc 直接開巧合分頁（2026-12-12，方便收藏）
+window.addEventListener('load', function () {
+  if (location.hash === '#coinc' && typeof window.go === 'function') window.go('coinc');
+});
