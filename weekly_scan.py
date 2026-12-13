@@ -6,7 +6,7 @@
 口徑：
 - 一週＝台灣日期的星期一～星期日。539、六合的 dt 是台灣日期；F5 的 dt 是美國日期，台灣日期＝dt＋1
 - 「有開出來」＝該週任一期開出就算；六合含特別號（CLAUDE.md「有沒有出現」口徑）
-- **只統計已結束的完整週**（每週一起才把上一週算進來）＝「一個禮拜統計一次」；本週進行中另列、不計入連續週數
+- **只統計已結束的完整週**（每週日中午過後把本週算進來）＝「一個禮拜統計一次」；本週進行中另列、不計入連續週數
 - 連續週數＝從最近一個完整週往回數，連續每週都有開出的週數
 
 定位：**描述性，不是預測**。附「純隨機下預期有幾個號碼能連這麼多週」，不進選號、不改 sfg。
@@ -54,6 +54,10 @@ def scan_game(g, today):
             w["nums"][n] = w["nums"].get(n, 0) + 1
 
     this_monday = today - timedelta(days=today.weekday())
+    # 2026-12-13 鈞洋要求週日就要看到本週：星期日中午後（F5 週日早上 10:30 已公布，539 週日不開，
+    # 六合幾乎不在週日開）本週視為完整週，「本週進行中」改從下週一開始
+    if today.weekday() == 6 and datetime.now().hour >= 12 and today == date.today():
+        this_monday += timedelta(days=7)
     done = sorted([wk for wk in weeks if wk < this_monday], reverse=True)   # 已結束的週，新→舊
     # 中間停開整週（六合賽馬季空窗）也算一週：該週 0 期、沒有號碼 ⇒ 連續中斷
     if done:

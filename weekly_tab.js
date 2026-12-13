@@ -60,7 +60,7 @@
         <td class="k">${r.k}/${cols.length}</td></tr>`).join('')}</table>`;
 
     el.innerHTML = `<style>${CSS}</style><div class="wk-wrap">
-      <div class="wk-card wk-warn"><div class="wk-note">📅 <b>每週開出統計</b>：一週＝台灣時間星期一～星期日，<b>每週一把上一週算進來</b>（一個禮拜統計一次）。
+      <div class="wk-card wk-warn"><div class="wk-note">📅 <b>每週開出統計</b>：一週＝台灣時間星期一～星期日，<b>每週日中午過後把這一週算進來</b>（一個禮拜統計一次）。
         ${game === 'f5' ? 'F5 以台灣公布日期（美國日期＋1 天）分週。' : ''}${G.special ? '六合<b>含特別號</b>（「有沒有出現」口徑）。' : ''}
         一個號碼一週至少開一次的機率約 <b>${Math.round(G.week_p * 100)}%</b>，所以「連好幾週都有開」本來就常見，每列都附純隨機的參考值。
         <b>這是描述，不是預測</b>：連開過不代表下週更容易或更不容易開，不構成任何選號建議。<br>資料更新：${W.generated}</div></div>
@@ -73,10 +73,10 @@
           : `<div class="wk-note">目前沒有號碼連續 ${G.min_streak} 週以上都開出。</div>`}
       </div>
 
-      <div class="wk-card"><h3>🗓️ 上一週開出的號碼（${span(L)}，${L.draws} 期，共 ${L.nums.length} 顆）</h3>
+      <div class="wk-card"><h3>🗓️ 最近一週開出的號碼（${span(L)}，${L.draws} 期，共 ${L.nums.length} 顆）</h3>
         <div>${ballsOf(L)}</div><div class="wk-note">×2、×3＝那週開了幾次。</div>
         ${cur ? `<h3 style="margin-top:12px">⏳ 本週進行中（${span(cur)}，已開 ${cur.draws} 期）</h3><div>${ballsOf(cur)}</div>
-        <div class="wk-note">本週還沒結束，下週一才正式算進統計。</div>` : ''}
+        <div class="wk-note">本週還沒結束，星期日中午過後才正式算進統計。</div>` : ''}
       </div>
 
       <div class="wk-card"><h3>📊 最近 ${cols.length} 週，每個號碼有幾週開出</h3>
