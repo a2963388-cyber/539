@@ -18,7 +18,9 @@ import os
 import re
 import subprocess
 import sys
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
+
+TW = timezone(timedelta(hours=8))   # 雲端排程跑在 UTC，日期與「週日中午」一律用台灣時間
 
 HOME = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HOME, "data_weekly.js")
@@ -56,7 +58,7 @@ def scan_game(g, today):
     this_monday = today - timedelta(days=today.weekday())
     # 2026-12-13 鈞洋要求週日就要看到本週：星期日中午後（F5 週日早上 10:30 已公布，539 週日不開，
     # 六合幾乎不在週日開）本週視為完整週，「本週進行中」改從下週一開始
-    if today.weekday() == 6 and datetime.now().hour >= 12 and today == date.today():
+    if today.weekday() == 6 and datetime.now(TW).hour >= 12 and today == datetime.now(TW).date():
         this_monday += timedelta(days=7)
     done = sorted([wk for wk in weeks if wk < this_monday], reverse=True)   # 已結束的週，新→舊
     # 中間停開整週（六合賽馬季空窗）也算一週：該週 0 期、沒有號碼 ⇒ 連續中斷
@@ -109,8 +111,8 @@ def scan_game(g, today):
 
 def build(today=None):
     """產生 data_weekly.js；有變動回傳 True"""
-    today = today or date.today()
-    out = dict(generated=datetime.now().strftime("%Y-%m-%d %H:%M"),
+    today = today or datetime.now(TW).date()
+    out = dict(generated=datetime.now(TW).strftime("%Y-%m-%d %H:%M"),
                games={g: scan_game(g, today) for g in GAMES})
     js = ("// 每週開出統計，由 weekly_scan.py 產生，請勿手改\n"
           "// 描述性統計，不是預測，不構成任何選號建議\n"
