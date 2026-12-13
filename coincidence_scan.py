@@ -291,6 +291,12 @@ def main():
                       verdict="四項全部與隨機無異（門檻 p<0.0125），跟事前預期一致：兩邊是不同國家、不同機器的獨立開獎。")],
         watch=WATCH,
     )
+    # 2026-12-13：「📅 今天的巧合」——以開獎日為主角（coinc_today.py）
+    try:
+        import coinc_today
+        out["today"] = coinc_today.build(GAMES, recs, {g: out["games"][g]["items"] for g in GAMES})
+    except Exception as e:  # 壞掉不可拖垮巧合雷達
+        print("⚠️ 今天的巧合失敗：", e)
     js = ("// 巧合雷達資料，由 coincidence_scan.py 產生，請勿手改\n"
           "// 描述性統計，不是預測，不構成任何選號建議\n"
           "window.COINC = " + json.dumps(out, ensure_ascii=False, separators=(",", ":")) + ";\n")
