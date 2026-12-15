@@ -90,6 +90,35 @@ def scan_game(g, today):
     for x in streaks:
         x["exp"] = round(G["M"] * x["p"], 2)   # 純隨機下預期有幾個號碼連這麼多週
 
+    # ── 尾數（2026-12-16 鈞洋要求「放上連續週數都有開出的尾數」）──
+    # 尾數 t 的號碼個數：1..M 中 n%10==t；單期開出該尾數的機率＝1−C(M−c,K')/C(M,K')（K'＝含特碼的出球數）
+    from math import comb
+    Kp = G["K"] + (1 if G["special"] else 0)
+    tails = []
+    for t in range(10):
+        c = sum(1 for n in range(1, G["M"] + 1) if n % 10 == t)
+        q = 1 - comb(G["M"] - c, Kp) / comb(G["M"], Kp)
+        has = [any(n % 10 == t for n in weeks.get(wk, {"nums": {}})["nums"]) for wk in done]   # 新→舊
+        s, p = 0, 1.0
+        for i, wk in enumerate(done):
+            if not has[i]:
+                break
+            s += 1
+            p *= 1 - (1 - q) ** weeks[wk]["draws"]
+        best = run = 0
+        best_end = None
+        for i in range(len(done) - 1, -1, -1):   # 舊→新找歷史最長
+            run = run + 1 if has[i] else 0
+            if run > best:
+                best, best_end = run, done[i]
+        miss = next((done[i] for i in range(len(done)) if not has[i]), None)
+        tails.append(dict(t=t, cnt=c, weeks=s, p=round(p, 4),
+                          since=done[s - 1].isoformat() if s else None,
+                          best=best, best_end=best_end.isoformat() if best_end else None,
+                          last_miss=miss.isoformat() if miss else None,
+                          misses=sum(1 for h in has if not h), total=len(has)))
+    tails.sort(key=lambda x: (-x["weeks"], x["t"]))
+
     shown = done[:WEEKS]
     hit12 = []
     for n in range(1, G["M"] + 1):
@@ -105,6 +134,7 @@ def scan_game(g, today):
         current=(wk_info(this_monday) if cur else None),
         weeks=[wk_info(wk) for wk in shown],
         streaks=streaks,
+        tails=tails,
         hit=hit12,
     )
 

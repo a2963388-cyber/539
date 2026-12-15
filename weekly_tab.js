@@ -41,6 +41,37 @@
     return `純隨機下大約 ${Math.round(1 / x.exp)} 次統計才會有 1 顆連這麼久`;
   }
 
+  // 🔢 尾數連續每週都有開（2026-12-16 鈞洋要求）
+  function tailCard(G, cols, cur, upto) {
+    const T = G.tails || [];
+    if (!T.length) return '';
+    const pct = p => p >= 0.995 ? '幾乎必然' : p >= 0.1 ? `${Math.round(p * 100)}%` : p >= 0.01 ? `${(p * 100).toFixed(1)}%` : `約 1/${Math.round(1 / p)}`;
+    const rows = T.map(x => {
+      const all = x.total && x.weeks === x.total;
+      return `<tr><td class="n">尾 ${x.t}</td>
+        <td style="text-align:left"><b>${x.weeks ? `連 ${x.weeks} 週` : '上週沒開'}</b>${all ? ' <span class="wk-note">（資料內從沒斷過）</span>' : ''}
+          ${x.weeks ? `<br><span class="wk-note">從 ${md(x.since)} 那週起</span>` : ''}</td>
+        <td><b>${x.best}</b> 週<br><span class="wk-note">${x.best_end ? '到 ' + md(x.best_end) + ' 那週' : ''}</span></td>
+        <td>${x.misses}/${x.total}</td>
+        <td>${x.last_miss ? md(x.last_miss) : '—'}</td>
+        <td>${x.weeks ? pct(x.p) : '—'}</td></tr>`;
+    }).join('');
+    const tc = (w, t) => w.nums.filter(n => n % 10 === t).reduce((a, n) => a + (w.cnt[n] || 0), 0);
+    const grid = `<table><tr><th>尾數</th>${cols.map(w => `<th>${md(w.start)}</th>`).join('')}${cur ? '<th>本週</th>' : ''}<th>週數</th></tr>
+      ${[0,1,2,3,4,5,6,7,8,9].map(t => { const k = cols.filter(w => tc(w, t) > 0).length;
+        return `<tr class="${k === cols.length ? 'all' : ''}"><td class="n">${t}</td>
+        ${cols.map(w => { const c = tc(w, t); return `<td class="c">${c ? `<span style="background:${shade(c)}">${c}</span>` : ''}</td>`; }).join('')}
+        ${cur ? (() => { const c = tc(cur, t); return `<td class="c cur">${c ? `<span style="background:${shade(c)};opacity:.55">${c}</span>` : '<span></span>'}</td>`; })() : ''}
+        <td class="k">${k}/${cols.length}</td></tr>`; }).join('')}</table>`;
+    return `<div class="wk-card"><h3>🔢 尾數：連續每週都有開（到 ${upto} 為止）</h3>
+      <div class="wk-note">尾數＝個位數（例：尾 3＝03、13、23、33${G.M > 39 ? '、43' : ''}）。尾數比單一號碼容易開得多，一週有開的機率通常超過 ${G.M > 39 ? '80' : '95'}%，所以連很多週很正常；
+        「隨機下連這麼久」＝純隨機時單一尾數能連這麼多週的機率。${G.M <= 39 ? '⚠️ 539／F5 歷史資料只存近一年，「最長」以這段為準。' : ''}</div>
+      <div class="wk-grid"><table><tr><th>尾數</th><th style="text-align:left">目前連續</th><th>最長紀錄</th><th>斷過幾週</th><th>上次斷</th><th>隨機下連這麼久</th></tr>${rows}</table></div>
+      <h3 style="margin-top:12px">最近 ${cols.length} 週，每個尾數開出幾顆</h3>
+      <div class="wk-note">格子數字＝那週開出幾顆該尾數的號碼；空白＝那週整個尾數都沒開。</div>
+      <div class="wk-grid">${grid}</div></div>`;
+  }
+
   window.renderWeekly = function (el, game) {
     const W = window.WEEKLY;
     if (!W) { el.innerHTML = '<div class="wk-card">每週資料還沒載入（data_weekly.js）。</div>'; return; }
@@ -72,6 +103,8 @@
           <span class="wk-odds">${odds(x)}</span></div>`).join('')
           : `<div class="wk-note">目前沒有號碼連續 ${G.min_streak} 週以上都開出。</div>`}
       </div>
+
+      ${tailCard(G, cols, cur, span(L))}
 
       <div class="wk-card"><h3>🗓️ 最近一週開出的號碼（${span(L)}，${L.draws} 期，共 ${L.nums.length} 顆）</h3>
         <div>${ballsOf(L)}</div><div class="wk-note">×2、×3＝那週開了幾次。</div>
