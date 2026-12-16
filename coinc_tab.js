@@ -166,6 +166,7 @@
     const watch = C.watch.filter(w => w.game === game || (game !== 'm6' && w.game === 'all'));
     el.innerHTML = `<style>${CSS}</style><div class="cz-wrap">
       ${todayCard(game, C)}
+      ${window.__wkTailHTML ? window.__wkTailHTML(game) : ''}
       <div class="cz-card cz-warn"><div class="cz-note">🎲 <b>巧合雷達</b>：自動掃描最近 ${G.recent} 期的「有趣巧合」，每條都附<b>純隨機大約每幾期會出現一次</b>。
         顏色越紅＝越少見。<b>這是描述，不是預測</b>：巧合發生過不代表下一期更容易或更不容易開出，不構成任何選號建議。
         資料更新：${esc(C.generated)}｜本彩種最新：${esc(G.last.draw)}（${G.last.date}）</div>

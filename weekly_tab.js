@@ -72,6 +72,14 @@
       <div class="wk-grid">${grid}</div></div>`;
   }
 
+  // 給 🎲 巧合頁共用（2026-12-16 鈞洋要求把尾數連續週數也放上巧合頁）
+  window.__wkTailHTML = function (game) {
+    const W = window.WEEKLY; if (!W || !W.games[game]) return '';
+    const G = W.games[game], L = G.latest;
+    return `<style>${CSS}</style>` + tailCard(G, G.weeks.slice().reverse(), G.current, `${md(L.start)}～${md(L.end)}`)
+      .replace('<h3>', '<h3>📅 ').replace('</h3>', ` <a href="#weekly" onclick="window.go&&window.go('weekly');return false" style="font-size:.75rem;font-weight:400">看每週分頁 →</a></h3>`);
+  };
+
   window.renderWeekly = function (el, game) {
     const W = window.WEEKLY;
     if (!W) { el.innerHTML = '<div class="wk-card">每週資料還沒載入（data_weekly.js）。</div>'; return; }
