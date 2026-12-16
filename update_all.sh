@@ -5,7 +5,8 @@
 sleep 10  # 等網路就緒
 echo "════ $(date '+%F %H:%M:%S') update_all 開始 ════"
 # 2026-12-12：雲端 GitHub Actions 也會更新（:40 分），先同步再抓，避免兩邊推送衝突
-cd $HOME/539 && git pull -q --rebase --autostash || echo "⚠️ git pull 失敗（繼續用本機資料）"
+# 2026-12-17：pull 失敗時不能停在 rebase 中途（之後每班都會壞），先 abort 回原狀
+cd $HOME/539 && git pull -q --rebase --autostash || { git rebase --abort 2>/dev/null; echo "⚠️ git pull 失敗（已還原，繼續用本機資料）"; }
 /usr/bin/python3 $HOME/539/539_fetch.py
 /usr/bin/python3 $HOME/539/fantasy5_fetch.py
 /usr/bin/python3 $HOME/539/marksix_fetch.py
