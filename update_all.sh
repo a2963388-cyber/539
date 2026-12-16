@@ -5,10 +5,10 @@
 sleep 10  # 等網路就緒
 echo "════ $(date '+%F %H:%M:%S') update_all 開始 ════"
 # 2026-12-12：雲端 GitHub Actions 也會更新（:40 分），先同步再抓，避免兩邊推送衝突
-cd /Users/dujunyang/539 && git pull -q --rebase --autostash || echo "⚠️ git pull 失敗（繼續用本機資料）"
-/usr/bin/python3 /Users/dujunyang/539/539_fetch.py
-/usr/bin/python3 /Users/dujunyang/539/fantasy5_fetch.py
-/usr/bin/python3 /Users/dujunyang/539/marksix_fetch.py
+cd $HOME/539 && git pull -q --rebase --autostash || echo "⚠️ git pull 失敗（繼續用本機資料）"
+/usr/bin/python3 $HOME/539/539_fetch.py
+/usr/bin/python3 $HOME/539/fantasy5_fetch.py
+/usr/bin/python3 $HOME/539/marksix_fetch.py
 # 2026-12-12：三個 fetch 之後掃巧合雷達（data_coinc.js，三個網頁「🎲 巧合」分頁用；描述性、不影響選號）
-/usr/bin/python3 /Users/dujunyang/539/coincidence_scan.py
+/usr/bin/python3 $HOME/539/coincidence_scan.py
 echo "════ $(date '+%F %H:%M:%S') update_all 結束 ════"

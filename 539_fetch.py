@@ -86,6 +86,22 @@ def read_current_latest(html: str) -> int:
     return int(m.group(1)) if m else 0
 
 
+def read_latest_date(html: str):
+    """本機最新一期的實際開獎日（BASE_REC 第一筆 dt）。不用 period_to_date 推算——那個跨年就錯"""
+    m = re.search(r'const BASE_REC = \[\s*\{p:\d+,dt:"(\d{4}-\d{2}-\d{2})"', html)
+    return date.fromisoformat(m.group(1)) if m else None
+
+
+def _warn(msg):
+    print(f"⚠️ {msg}")
+    try:   # 雲端 workflow 有 osascript 替身，會轉成 GitHub warning
+        subprocess.run(['osascript', '-e',
+            f'display notification "{msg}" with title "⚠️ 彩券更新警告" sound name "Basso"'],
+            capture_output=True)
+    except OSError:
+        pass
+
+
 # ── 抓取開獎資料：台灣彩券官方 API（主源）────────────────────
 def official_to_period(op: int) -> int:
     """官方期號 115000160 → 內部期號 115160（民國年115 × 1000 + 當年期序160）"""
@@ -133,7 +149,10 @@ def fetch_draws_api(from_period: int) -> list:
 
 
 # ── 抓取開獎資料：pilio.idv.tw（備援）────────────────────────
-def fetch_draws_pilio(from_period: int) -> list:
+def fetch_draws_pilio(from_period: int, last_dt=None) -> list:
+    """備援：期號只能由日期推算，所以 2026-12-16 Fable 檢查後收緊（跨年重編期號、停開日都會推錯）：
+    只接受「本機最新開獎日之後的下一個非週日」那一期，而且必須同一年；
+    其餘（跨年、中間有空檔＝可能停開或漏抓）一律不寫，留給官方 API（Mac 端）處理。"""
     url = "https://www.pilio.idv.tw/lto539/list.asp"
     r = requests.get(url, headers=HEADERS, timeout=20)
     r.raise_for_status()
@@ -143,28 +162,46 @@ def fetch_draws_pilio(from_period: int) -> list:
     pattern = r'date-cell[^>]*>(\d{2})/(\d{2})<br>(\d{2})\((.*?number-cell.*?)([\d,\s&nbsp;]+)</td>'
     rows = re.findall(pattern, html, re.DOTALL)
 
-    draws = []
+    if last_dt is None:
+        _warn("pilio 備援：讀不到本機最新開獎日，不寫入")
+        return []
+    cand = {}
     for month, day, yy, _, nums_raw in rows:
         d = date(2000 + int(yy), int(month), int(day))
-        period = date_to_period(d)
-        if period <= from_period:
+        if d <= last_dt:
             continue
         nums = [int(x) for x in re.findall(r"\d{1,2}", nums_raw) if 1 <= int(x) <= 39]
         if len(nums) == 5:
-            draws.append({"p": period, "dt": d.isoformat(), "n": sorted(nums)})
+            cand[d] = sorted(nums)
 
+    # 從本機最新一期往後，逐日接「連續的開獎日」，同一年內才接；斷掉就停
+    draws, p, d = [], from_period, last_dt
+    while True:
+        nxt = d + timedelta(days=1)
+        while not is_draw_day(nxt):
+            nxt += timedelta(days=1)
+        if nxt not in cand or nxt.year != last_dt.year:
+            break
+        p += 1
+        draws.append({"p": p, "dt": nxt.isoformat(), "n": cand[nxt]})
+        d = nxt
+    skipped = sorted(x.isoformat() for x in cand if x > d)
+    if skipped:
+        why = "跨年期號重編" if any(x[:4] != str(last_dt.year) for x in skipped) else "日期不連續（可能停開或漏抓）"
+        _warn(f"pilio 備援有 {len(skipped)} 期未寫入（{why}）：{','.join(skipped)}，等官方 API 補")
     if draws:
-        print(f"✅ pilio 備援找到 {len(draws)} 筆新資料（期號由日期推算，請留意停開日）")
+        print(f"✅ pilio 備援找到 {len(draws)} 筆新資料（緊接本機最新一期、期號連續）："
+              + "、".join(f"{x['dt']}→{x['p']}" for x in draws))
     return sorted(draws, key=lambda x: x["p"], reverse=True)
 
 
-def fetch_draws(from_period: int) -> list:
+def fetch_draws(from_period: int, last_dt=None) -> list:
     try:
         return fetch_draws_api(from_period)
     except Exception as e:
         print(f"⚠️ 官方 API 失敗（{e}），改用 pilio 備援")
     try:
-        return fetch_draws_pilio(from_period)
+        return fetch_draws_pilio(from_period, last_dt)
     except Exception as e:
         print(f"❌ 抓取失敗：{e}")
         return []
@@ -411,6 +448,13 @@ def update_html(new_draws: list, dry_run: bool = False,
         print(f"❌ BASE_REC 解析失敗：{e}")
         return
 
+    have_dt = {r.get("dt") for r in existing}
+    dup = [d for d in actually_new if d.get("dt") in have_dt]
+    if dup:
+        _warn(f"539 有 {len(dup)} 期日期已存在、拒絕重複寫入：" + ",".join(f"{d['p']}@{d['dt']}" for d in dup))
+        actually_new = [d for d in actually_new if d.get("dt") not in have_dt]
+        if not actually_new:
+            return
     all_records = actually_new + existing
     total  = len(all_records)
     oldest = all_records[-1]["p"]
@@ -521,11 +565,11 @@ def main():
 
     html = DATA_FILE.read_text(encoding="utf-8")
     current_latest = read_current_latest(html)
-    latest_date = period_to_date(current_latest)
+    latest_date = read_latest_date(html) or period_to_date(current_latest)
     print(f"目前最新：第 {current_latest} 期（{latest_date}）")
     print("抓取中...")
 
-    draws = fetch_draws(current_latest)
+    draws = fetch_draws(current_latest, latest_date)
     if not draws:
         print("✅ 無新資料（今日可能尚未開獎，或已是最新）")
         gap_days = (date.today() - latest_date).days
