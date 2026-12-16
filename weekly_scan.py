@@ -41,13 +41,28 @@ def load_rec(fname):
     return [r for r in json.loads("[" + body + "]") if r.get("dt")]
 
 
+def full_recs(g):
+    """全歷史（2026-12-16 鈞洋拍板：跟平均間隔同一個母體）：history_*.json＋BASE_REC，
+    沿用 coinc_today.all_draws 的合併（台灣日期去重、BASE_REC 優先）。回傳的 dt 已是台灣日期。
+    合併失敗就退回只用 BASE_REC（標 full=False）"""
+    G = GAMES[g]
+    base = load_rec(G["file"])
+    try:
+        import coinc_today
+        rows = coinc_today.all_draws(g, base, {"tw_shift": G["tw_shift"]})
+        return [dict(dt=d.isoformat(), n=n, e=e) for d, n, e, _ in rows], True
+    except Exception as e:  # noqa: BLE001
+        print("⚠️ 每週統計：全歷史合併失敗，退回近期資料：", e)
+        return [dict(r, dt=(date.fromisoformat(r["dt"]) + timedelta(days=G["tw_shift"])).isoformat()) for r in base], False
+
+
 def scan_game(g, today):
     G = GAMES[g]
-    recs = load_rec(G["file"])
+    recs, has_full = full_recs(g)
     per_draw = (G["K"] + (1 if G["special"] else 0)) / G["M"]   # 單一號碼單期開出機率
     weeks = {}   # 週一日期 → {"draws": n, "nums": {號碼: 次數}}
     for r in recs:
-        d = date.fromisoformat(r["dt"]) + timedelta(days=G["tw_shift"])
+        d = date.fromisoformat(r["dt"])   # full_recs 已換成台灣日期
         wk = d - timedelta(days=d.weekday())
         w = weeks.setdefault(wk, {"draws": 0, "nums": {}})
         w["draws"] += 1
@@ -129,6 +144,7 @@ def scan_game(g, today):
     cur = weeks.get(this_monday)
     return dict(
         name=G["name"], M=G["M"], special=G["special"], min_streak=G["min_streak"],
+        full=has_full, first=done[-1].isoformat() if done else None,
         week_p=round(1 - (1 - per_draw) ** avg_draws, 4),      # 一般一週有開出的機率
         latest=wk_info(done[0]) if done else None,
         current=(wk_info(this_monday) if cur else None),

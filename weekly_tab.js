@@ -65,7 +65,7 @@
         <td class="k">${k}/${cols.length}</td></tr>`; }).join('')}</table>`;
     return `<div class="wk-card"><h3>🔢 尾數：連續每週都有開（到 ${upto} 為止）</h3>
       <div class="wk-note">尾數＝個位數（例：尾 3＝03、13、23、33${G.M > 39 ? '、43' : ''}）。尾數比單一號碼容易開得多，一週有開的機率通常超過 ${G.M > 39 ? '80' : '95'}%，所以連很多週很正常；
-        「隨機下連這麼久」＝純隨機時單一尾數能連這麼多週的機率。${G.M <= 39 ? '⚠️ 539／F5 歷史資料只存近一年，「最長」以這段為準。' : ''}</div>
+        「隨機下連這麼久」＝純隨機時單一尾數能連這麼多週的機率。${G.first ? `「最長紀錄」從 ${G.first.slice(0, 4)} 年（${G.first}）那週算起。` : ''}</div>
       <div class="wk-grid"><table><tr><th>尾數</th><th style="text-align:left">目前連續</th><th>最長紀錄</th><th>斷過幾週</th><th>上次斷</th><th>隨機下連這麼久</th></tr>${rows}</table></div>
       <h3 style="margin-top:12px">最近 ${cols.length} 週，每個尾數開出幾顆</h3>
       <div class="wk-note">格子數字＝那週開出幾顆該尾數的號碼；空白＝那週整個尾數都沒開。</div>
