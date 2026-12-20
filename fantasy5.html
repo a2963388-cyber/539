@@ -187,7 +187,7 @@ input, select, textarea { font-size: 16px !important; }  /* iOS 聚焦自動放�
 <script>document.write('<script src="data_coinc.js?v=' + Date.now() + '"><\/script>');</script>
 <script src="coinc_tab.js?v=20261216a"></script>
 <script>document.write('<script src="data_weekly.js?v=' + Date.now() + '"><\/script>');</script>
-<script src="weekly_tab.js?v=20261217a"></script>
+<script src="weekly_tab.js?v=20261220a"></script>
 <script>
 // ── CONSTANTS ──────────────────────────────────────────────
 const Z = n => n<=9?1:n<=19?2:n<=29?3:4;
@@ -1005,7 +1005,7 @@ function renderAnnual(el){
     <h3>🔥 號碼出現次數排行（全39號，僅描述）</h3>
     <div style="font-size:.75rem;color:var(--muted);margin-bottom:10px">「偏多／偏少」＝超出期望 ±2 個標準差（±${(2*sdF).toFixed(1)} 次）；期望 ${expF} 次（僅描述，純隨機下約 5% 號碼會被標到）</div>
     ${ranking.map((n,i)=>{
-      const f=freq[n], diff=f-expF, pct=+((f/expF-1)*100).toFixed(0);
+      const f=freq[n], diff=+(f-expF).toFixed(1), pct=+((f/expF-1)*100).toFixed(0);
       const barW=Math.min((f/maxF)*100,100);
       const clr=freqClr(f);
       return `<div class="num-row">
