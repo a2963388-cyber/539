@@ -8,7 +8,10 @@ echo "════ $(date '+%F %H:%M:%S') update_all 開始 ════"
 # 2026-12-17：pull 失敗時不能停在 rebase 中途（之後每班都會壞），先 abort 回原狀
 # 2026-12-20：雲端與 Mac 都會重寫 data_coinc.js／data_weekly.js（自動產生檔），同步必衝突 → 12/19 起推不上去一天。
 #             衝突若只在這兩個檔，直接採雲端版本繼續 rebase（下面 coincidence_scan.py 會重算）；碰到其他檔才放棄。
-GEN_FILES="data_coinc.js data_weekly.js"
+# 2026-12-20（續）：開獎資料檔也一樣處理——雲端與 Mac 同天抓到同一期時只差時間戳。採雲端整份檔後，
+#             Mac 若有雲端沒有的期數，緊接著的三個 fetch 會再補回（選號以期號為種子、兌獎可重建，結果相同）。
+#             程式碼、網頁等其他檔衝突仍一律放棄，不自動合。
+GEN_FILES="data_coinc.js data_weekly.js data_539.js data_f5.js data_m6.js dates_539.json .m6_source_status.json"
 sync_repo() {
   git pull -q --rebase --autostash && return 0
   local i=0
@@ -19,7 +22,7 @@ sync_repo() {
     for f in $c; do case " $GEN_FILES " in *" $f "*) ;; *) echo "⚠️ 衝突在非自動產生檔：$f"; return 1;; esac; done
     # rebase 中 --ours＝雲端（upstream）版本
     git checkout --ours -- $c && git add -- $c || return 1
-    echo "🔧 自動產生檔衝突已採雲端版本：$c"
+    echo "🔧 資料檔衝突已採雲端版本（之後 fetch 會補回本機多的期數）：$c"
     GIT_EDITOR=true git rebase --continue >/dev/null 2>&1 && break
   done
   ! { [ -d .git/rebase-merge ] || [ -d .git/rebase-apply ]; }
