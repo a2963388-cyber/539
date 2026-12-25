@@ -1,4 +1,4 @@
-// 📐 規律分頁（今彩539、天天樂共用）— 2026-12-26
+// 📐 規律分頁（今彩539、天天樂、六合彩共用）— 2026-12-26
 // 資料來自 data_rules.js（rule_watch.py 產生，每次有新開獎就重算）。描述近期走勢，不是預測，不構成任何選號建議。
 (function () {
   const f2 = n => String(n).padStart(2, '0');
@@ -33,7 +33,7 @@
         <div>${balls(r.nums) || '<span class="ru-note">這期沒有對應號碼</span>'}</div></div>`;
     const log = e => {
       const p = [['斷了', e.broke], ['新規律', e.new], ['到期有開', e.hit], ['退燒', e.cool]].filter(x => x[1].length);
-      return `<div class="ru-row"><b>${md(e.dt)}</b> 開 ${e.n.map(f2).join(' ')}
+      return `<div class="ru-row"><b>${md(e.dt)}</b> 開 ${e.n.map(f2).join(' ')}${e.e ? ' 特' + f2(e.e) : ''}
         ${p.length ? p.map(x => `<div class="ru-note"><b>${x[0]}</b>：${x[1].join('、')}</div>`).join('') : '<div class="ru-note">沒有變化</div>'}</div>`;
     };
     const none = t => `<div class="ru-note">${t}</div>`;
@@ -48,7 +48,7 @@
         ${G.pairs.length ? G.pairs.map(r => `<div class="ru-row ru-head"><b>${f2(r.x)} 開出後第 ${r.k} 期開 ${f2(r.y)}</b><span class="ru-note">近 30 期 ${r.tot} 次中 ${r.hit} 次${r.due ? `，下次 <b>${md(r.due)}</b>` : `，等 ${f2(r.x)} 開出`}</span></div>`).join('') : none('目前沒有。')}</div>
       <div class="ru-card"><h3>📝 最近 10 期的變化</h3>${G.log.map(log).join('')}</div>
       <div class="ru-card"><div class="ru-note">這頁整理<b>近期走勢</b>，跟「🎯 選號」的 A/B/C/D 四組是分開的。連續 3 期以上中斷才記「斷了」。
-        規律是從很多種組合裡找出來的，近期常出現不代表下一期機率比較高，僅供參考，不構成任何選號建議。</div></div>
+        規律是從很多種組合裡找出來的，${game === 'm6' ? '六合彩有沒有開含特別號，位置（第幾顆）只算主 6 碼；下期日期照二、四、六推算，停開會順延。' : ''}近期常出現不代表下一期機率比較高，僅供參考，不構成任何選號建議。</div></div>
     </div>`;
   };
 
