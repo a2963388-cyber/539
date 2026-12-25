@@ -190,7 +190,7 @@ textarea:focus { border-color: var(--primary); }
 <script>document.write('<script src="data_weekly.js?v=' + Date.now() + '"><\/script>');</script>
 <script src="weekly_tab.js?v=20261220a"></script>
 <script>document.write('<script src="data_rules.js?v=' + Date.now() + '"><\/script>');</script>
-<script src="rules_tab.js?v=20261226b"></script>
+<script src="rules_tab.js?v=20261226c"></script>
 <script>
 // ── CONSTANTS ──────────────────────────────────────────────
 const Z = n => n<=9?1:n<=19?2:n<=29?3:4;
@@ -1475,6 +1475,8 @@ function renderTrack(el) {
       </table></div>
       <div style="font-size:.7rem;color:var(--muted);margin-top:6px">隨機期望 ${E2} 碼/組/期（3×${PICK}/${POOL}）｜超額＝平均−期望｜p 值未做多重比較校正：三彩種共 12 組同時檢定，單一 p&lt;0.05 偶然出現的機會很高（Bonferroni 門檻約 0.004）｜誠實揭露：長期而言超額應收斂於 0——本表存在的目的正是驗證這件事</div>`}
   </div>
+
+  ${window.ruleTrackCard?ruleTrackCard('539'):''}
 
   <div class="card">
     <h3>🔒 本期選號狀態</h3>

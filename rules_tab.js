@@ -52,8 +52,41 @@
     </div>`;
   };
 
-  // 網址帶 #rules 直接開規律分頁
+  // 「🏆 中獎追蹤」分頁用：規律到期號碼的中獎率
+  window.ruleTrackCard = function (game) {
+    const G = window.RULEWATCH && window.RULEWATCH.games[game], T = G && G.track;
+    if (!T) return '';
+    const pct = a => a[1] ? (100 * a[0] / a[1]).toFixed(1) + '%' : '—';
+    const td = (x, b) => `<td style="text-align:center${b ? ';font-weight:700' : ''}">${x}</td>`;
+    const line = (name, a) => `<tr><td>${name}</td>${td(a[1])}${td(a[0])}${td(pct(a), 1)}${td(T.rnd + '%')}</tr>`;
+    const table = S => `<div style="overflow-x:auto"><table>
+        <thead><tr><th>到期種類</th><th>到期顆數</th><th>開出</th><th>中獎率</th><th>隨機約</th></tr></thead>
+        <tbody>${line('<b>全部</b>', S.all)}${line('固定間隔', S.gap)}${line('開 A 之後開 B', S.pair)}</tbody></table></div>
+      <div class="ru-note" style="margin-top:6px">有到期號碼的 ${S.days} 期裡，<b>${S.win} 期至少中一顆</b>（${pct([S.win, S.days])}），隨機約 ${S.winexp} 期。</div>`;
+    const row = r => `<div class="ru-row"><div class="ru-head"><b>${md(r.dt)}</b>
+        <span class="ru-note">開 ${r.n.map(f2).join(' ')}${r.e ? ' 特' + f2(r.e) : ''}</span>
+        ${r.due.length ? `<span class="ru-tag ${r.due.some(d => d.ok) ? '' : 'off'}">${r.due.length} 顆中 ${r.due.filter(d => d.ok).length} 顆</span>` : '<span class="ru-note">這期沒有到期號碼</span>'}</div>
+        ${r.due.map(d => `<div class="ru-head"><span class="ru-ball ${d.ok ? 'due' : ''}">${f2(d.num)}</span><span class="ru-note">${d.ok ? '✓ 開出' : '✗ 沒開'}｜${d.why}</span></div>`).join('')}</div>`;
+    const by = {};
+    G.due.forEach(d => (by[d.num] = by[d.num] || []).push(d.why));
+    const next = Object.keys(by).map(Number).sort((a, b) => a - b);
+    return `<style>${CSS}</style><div class="card" style="border-top:4px solid #2563eb">
+      <h3>📐 規律到期號碼中獎率</h3>
+      <div><b>⏳ ${md(G.next)} 等開獎</b></div>
+      ${next.length ? next.map(x => `<div class="ru-head"><span class="ru-ball">${f2(x)}</span><span class="ru-note">${by[x].join('／')}</span></div>`).join('') : '<div class="ru-note">這期沒有到期號碼。</div>'}
+      <h3 style="margin-top:14px">正式紀錄（${md(T.start)} 起）</h3>
+      ${T.live.days ? table(T.live) : '<div class="ru-note">還沒有開獎結果，開獎後自動結算。</div>'}
+      ${T.rows.slice(0, 20).map(row).join('')}
+      ${T.rows.length > 20 ? `<details><summary class="ru-note" style="cursor:pointer">更早的 ${T.rows.length - 20} 期</summary>${T.rows.slice(20).map(row).join('')}</details>` : ''}
+      <h3 style="margin-top:14px">回推參考（${md(T.start)} 之前 ${T.back.draws} 期）</h3>
+      ${table(T.back)}
+      <details style="margin-top:6px"><summary class="ru-note" style="cursor:pointer">看最近 ${T.brows.length} 期回推明細</summary>${T.brows.map(row).join('')}</details>
+      <div class="ru-note" style="margin-top:8px">同一期同一顆被兩條規律點到只算一顆，分類各算一次。${game === 'm6' ? '六合彩含特別號。' : ''}回推只算當時系統自動判定的規律，不含後來人工保留的帶號（那些是看過結果才挑的，算進去會虛高）。僅供參考，不構成任何選號建議。</div>
+    </div>`;
+  };
+
+  // 網址帶 #rules、#track 直接開規律／中獎追蹤分頁
   window.addEventListener('load', () => {
-    if (location.hash === '#rules' && typeof window.go === 'function') window.go('rules');
+    if (['#rules', '#track'].includes(location.hash) && typeof window.go === 'function') window.go(location.hash.slice(1));
   });
 })();
