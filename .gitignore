@@ -11,3 +11,7 @@ backtest_v3_results.json
 
 # fetch 的來源比對結果，本機判定用，不需發佈到 Pages
 .m6_source_status.json
+
+# 規律通知的本機狀態（通知過哪些）
+.rule_notify.json
+.rule_notify.json.tmp

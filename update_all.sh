@@ -11,7 +11,7 @@ echo "════ $(date '+%F %H:%M:%S') update_all 開始 ════"
 # 2026-12-20（續）：開獎資料檔也一樣處理——雲端與 Mac 同天抓到同一期時只差時間戳。採雲端整份檔後，
 #             Mac 若有雲端沒有的期數，緊接著的三個 fetch 會再補回（選號以期號為種子、兌獎可重建，結果相同）。
 #             程式碼、網頁等其他檔衝突仍一律放棄，不自動合。
-GEN_FILES="data_coinc.js data_weekly.js data_539.js data_f5.js data_m6.js dates_539.json .m6_source_status.json"
+GEN_FILES="data_coinc.js data_weekly.js data_rules.js data_539.js data_f5.js data_m6.js dates_539.json .m6_source_status.json"
 sync_repo() {
   git pull -q --rebase --autostash && return 0
   local i=0
@@ -33,5 +33,7 @@ cd $HOME/539 && sync_repo || { git rebase --abort 2>/dev/null; echo "⚠️ git 
 /usr/bin/python3 $HOME/539/marksix_fetch.py
 # 2026-12-12：三個 fetch 之後掃巧合雷達（data_coinc.js，三個網頁「🎲 巧合」分頁用；描述性、不影響選號）
 /usr/bin/python3 $HOME/539/coincidence_scan.py
+# 2026-12-26：近期規律的到期／斷了／新規律通知（只在 Mac 發，資料檔已由上一行產生）
+/usr/bin/python3 $HOME/539/rule_watch.py
 git -C $HOME/539 push -q 2>/dev/null || echo "⚠️ git push 失敗"
 echo "════ $(date '+%F %H:%M:%S') update_all 結束 ════"

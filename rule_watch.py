@@ -1,0 +1,422 @@
+#!/usr/bin/env python3
+"""近期規律追蹤：今彩539、天天樂 F5 各一份規律清單，輸出 data_rules.js 給網頁「📐 規律」分頁，並發桌面通知。
+
+2026-12-26 鈞洋要求：「把這一些規律放在各自的選牌規律裡面，規律牌時間到期通知我，每次規律斷了還是有發現新規律，跟我說」。
+
+三種規律：
+- 組合型：每期算出一組號碼，至少開一顆＝有中（尾數加減、隔 k 期重開、連莊、鄰號、尾數、區段…）
+- 固定間隔型：同一號碼最近兩次間隔相同（g、g）⇒ 下一次照 g 期後到期
+- 帶號型：A 開出後第 k 期開 B（近 30 期）
+通知三種：到期（開獎前）、斷了、新規律。同一彩種同一期合併成一則。
+
+設計：清單與事件全部由歷史開獎「重播」算出，不存狀態 ⇒ 雲端與 Mac 算出來一樣，漏跑也不會錯亂。
+唯一的本機狀態是「通知過哪些」（.rule_notify.json，不進版控）。
+定位：**描述近期走勢，不是預測**，不進選號、不改 sfg、不構成任何選號建議。
+
+用法：
+  python3 rule_watch.py            產生資料＋發通知（update_all.sh 用，只在 Mac）
+  python3 rule_watch.py --show     只印目前清單
+  python3 rule_watch.py --digest   印出還沒推到手機的訊息並標成已推（lottery-daily 用）
+  python3 rule_watch.py --replay   回放最近一年，統計通知頻率
+"""
+import json
+import os
+import subprocess
+import sys
+from datetime import date, datetime, timedelta, timezone
+from itertools import combinations
+from math import comb
+
+HOME = os.path.dirname(os.path.abspath(__file__))
+OUT = os.path.join(HOME, "data_rules.js")
+STATE = os.path.join(HOME, ".rule_notify.json")
+TW = timezone(timedelta(hours=8))
+ALL = range(1, 40)
+NAMES = {"539": "今彩539", "f5": "天天樂"}
+
+P_IN = 0.004        # 近 10 期命中數在隨機下的機率低於此 ⇒ 列為新規律
+P_OUT = 0.12        # 已列入的規律高於此 ⇒ 退燒移出
+BREAK_MIN = 3       # 連續幾期以上中斷才算「斷了」
+MAX_GAP = 12        # 固定間隔只看 12 期以內
+PAIR_WIN, PAIR_K, PAIR_MIN, PAIR_RATE = 30, 7, 5, 0.8
+WARM = 60           # 重播暖機期數
+LOG = 10            # 網頁列最近幾期的事件
+
+
+def ff(s):
+    return " ".join("%02d" % x for x in sorted(s))
+
+
+def ok(s):
+    return {x for x in s if 1 <= x <= 39}
+
+
+def p_any(k):
+    """一組 k 個號碼、單期至少開一顆的隨機機率"""
+    return 1 - comb(39 - k, 5) / comb(39, 5) if k else 0.0
+
+
+def tail_p(ps, h):
+    """各期機率 ps，至少中 h 期的機率"""
+    d = [1.0]
+    for p in ps:
+        d = [(d[i] * (1 - p) if i < len(d) else 0) + (d[i - 1] * p if i else 0) for i in range(len(d) + 1)]
+    return sum(d[h:])
+
+
+def tail_set(t):
+    return {x for x in ALL if x % 10 == t % 10}
+
+
+def cnt10(D, i):
+    c = dict.fromkeys(ALL, 0)
+    for j in range(i - 10, i):
+        for x in D[j][1]:
+            c[x] += 1
+    return c
+
+
+# ── 組合型規律：key → (名稱, f(D, i) 回傳第 i 期的候選號碼；只可用 i 之前的資料) ──
+def make_rules():
+    F = {}
+    s = lambda D, i: sorted(D[i][1])
+    for a, b in combinations(range(5), 2):
+        F["sum%d%d" % (a + 1, b + 1)] = ("上期第%d＋第%d 的尾數" % (a + 1, b + 1),
+                                        lambda D, i, a=a, b=b: tail_set(s(D, i-1)[a] + s(D, i-1)[b]))
+        F["dif%d%d" % (b + 1, a + 1)] = ("上期第%d−第%d 的尾數" % (b + 1, a + 1),
+                                        lambda D, i, a=a, b=b: tail_set(s(D, i-1)[b] - s(D, i-1)[a]))
+    for a in range(5):
+        for b in range(5):
+            F["xsum%d%d" % (a + 1, b + 1)] = ("上期第%d＋前2期第%d 的尾數" % (a + 1, b + 1),
+                                             lambda D, i, a=a, b=b: tail_set(s(D, i-1)[a] + s(D, i-2)[b]))
+            F["xdif%d%d" % (a + 1, b + 1)] = ("上期第%d−前2期第%d 的尾數" % (a + 1, b + 1),
+                                             lambda D, i, a=a, b=b: tail_set(abs(s(D, i-1)[a] - s(D, i-2)[b])))
+    for k in range(1, 16):
+        F["lag%d" % k] = ("連莊（上期號碼再開）" if k == 1 else "隔第%d期重開" % k, lambda D, i, k=k: set(D[i-k][1]))
+    F["plus1"] = ("上期號碼加1", lambda D, i: ok({x + 1 for x in D[i-1][1]}))
+    F["minus1"] = ("上期號碼減1", lambda D, i: ok({x - 1 for x in D[i-1][1]}))
+    F["near1"] = ("上期左右鄰號（±1）", lambda D, i: ok({x + e for x in D[i-1][1] for e in (1, -1)}) - D[i-1][1])
+    F["near2"] = ("上期號碼±2", lambda D, i: ok({x + e for x in D[i-1][1] for e in (2, -2)}) - D[i-1][1])
+    F["sametail"] = ("上期同尾號（不含本號）",
+                     lambda D, i: {x for x in ALL if x % 10 in {y % 10 for y in D[i-1][1]}} - D[i-1][1])
+    F["mirror"] = ("40減上期號碼", lambda D, i: {40 - x for x in D[i-1][1]})
+    F["hot3"] = ("熱號再開（近10期開3次以上）", lambda D, i: {x for x, c in cnt10(D, i).items() if c >= 3})
+    F["cold10"] = ("冷號（近10期沒開）", lambda D, i: {x for x, c in cnt10(D, i).items() if c == 0})
+    for name, lo, hi in (("z1", 1, 9), ("z2", 10, 19), ("z3", 20, 29), ("z4", 30, 39)):
+        F[name] = ("%02d～%02d 至少開一顆" % (lo, hi), lambda D, i, lo=lo, hi=hi: set(range(lo, hi + 1)))
+    for t in range(10):
+        F["tail%d" % t] = ("尾數%d" % t, lambda D, i, t=t: tail_set(t))
+    return F
+
+
+RULES = make_rules()
+# 2026-12-26 跟鈞洋談過的規律：固定留在清單，斷了也不移出（只標示狀態）
+PIN = {
+    "f5": ["sum14", "lag3", "z1", "hot3", "lag1", "tail1"],
+    "539": ["xdif53", "lag9", "lag12", "sametail", "near1", "minus1", "tail6", "tail9"],
+}
+PIN_PAIR = {"f5": [], "539": [(16, 3, 38), (6, 4, 36), (36, 1, 16), (39, 6, 12), (39, 6, 32)]}
+
+
+def gname(x, gp):
+    return "%02d 每期連開" % x if gp == 1 else "%02d 每%d期" % (x, gp)
+
+
+def load(g):
+    import weekly_scan
+    recs, full = weekly_scan.full_recs(g)
+    if not full:
+        raise RuntimeError("全歷史合併失敗，這次不更新規律（避免誤報）")
+    return sorted((date.fromisoformat(r["dt"]), frozenset(r["n"])) for r in recs)
+
+
+def next_date(g, d):
+    d += timedelta(days=1)
+    while g == "539" and d.weekday() == 6:
+        d += timedelta(days=1)
+    return d
+
+
+def add_draws(g, d, k):
+    for _ in range(k):
+        d = next_date(g, d)
+    return d
+
+
+def gap_rules(D, i):
+    """第 i 期開獎前，成立中的固定間隔：{號碼: (g, 已連續幾次, 到期期數索引)}"""
+    out = {}
+    for x in ALL:
+        pos, j = [], i - 1
+        while j >= 0 and len(pos) < 8 and j > i - 130:
+            if x in D[j][1]:
+                pos.append(j)
+            j -= 1
+        gs = [a - b for a, b in zip(pos, pos[1:])]
+        if len(gs) < 2 or gs[0] != gs[1] or gs[0] > MAX_GAP:
+            continue
+        due = pos[0] + gs[0]
+        if due < i:
+            continue            # 到期沒開，已斷
+        run = 1
+        while run < len(gs) and gs[run] == gs[0]:
+            run += 1
+        out[x] = (gs[0], run, due)
+    return out
+
+
+def pair_stats(D, i, x, k, y):
+    occ = [j for j in range(max(0, i - PAIR_WIN), i - k) if x in D[j][1]]
+    return sum(y in D[j + k][1] for j in occ), len(occ)
+
+
+def pair_rules(D, i, pins):
+    out = {}
+    for k in range(1, PAIR_K + 1):
+        tot, hit = {}, {}
+        for j in range(i - PAIR_WIN, i - k):
+            for x in D[j][1]:
+                tot[x] = tot.get(x, 0) + 1
+                for y in D[j + k][1]:
+                    hit[(x, y)] = hit.get((x, y), 0) + 1
+        for (x, y), v in hit.items():
+            if v >= PAIR_MIN and v / tot[x] >= PAIR_RATE:
+                out[(x, k, y)] = (v, tot[x])
+    for key in pins:
+        out[key] = pair_stats(D, i, *key)
+    return out
+
+
+def replay(g, D, span):
+    """重播最近 span 期。回傳 (目前成立的組合規律集合, 每期事件, 各規律命中表)"""
+    n = len(D)
+    start = n - span - WARM
+    H = {}
+    for key, (_, f) in RULES.items():
+        H[key] = {}
+        for i in range(start - 10, n):
+            c = f(D, i)
+            H[key][i] = (bool(c & D[i][1]), p_any(len(c)), c)
+    active, log = set(), []
+    pin = set(PIN[g])
+    for i in range(start, n):
+        new, broke, cool = [], [], []
+        for key in RULES:
+            w = [H[key][j] for j in range(i - 9, i + 1)]
+            h = sum(a for a, _, _ in w)
+            p = tail_p([b for _, b, _ in w], h)
+            was = key in active or key in pin
+            if was and not H[key][i][0]:
+                st, j = 0, i - 1
+                while j in H[key] and H[key][j][0]:
+                    st, j = st + 1, j - 1
+                if st >= BREAK_MIN:
+                    broke.append("%s（連%d期）" % (RULES[key][0], st))
+            if key not in active and p <= P_IN:
+                active.add(key)
+                if key not in pin:
+                    new.append("%s（近10期中%d期）" % (RULES[key][0], h))
+            elif key in active and p > P_OUT:
+                active.discard(key)
+                if key not in pin:
+                    cool.append(RULES[key][0])
+        if i < n - span:
+            continue
+        due_hit = []
+        G0, G1 = gap_rules(D, i), gap_rules(D, i + 1)
+        for x, (gp, run, due) in G0.items():
+            drawn = x in D[i][1]
+            if due == i and drawn:
+                due_hit.append(gname(x, gp))
+            elif due == i:
+                broke.append(gname(x, gp) + "（到期沒開）")
+            elif drawn:
+                broke.append(gname(x, gp) + "（提早開）")
+        for x, (gp, run, due) in G1.items():
+            if run == 2 and x not in G0 or (x in G0 and G0[x][0] != gp):
+                new.append(gname(x, gp))
+        P0, P1 = pair_rules(D, i, PIN_PAIR[g]), pair_rules(D, i + 1, PIN_PAIR[g])
+        for (x, k, y) in P0:
+            if x in D[i - k][1]:
+                if y in D[i][1]:
+                    due_hit.append("%02d後第%d期開%02d" % (x, k, y))
+                else:
+                    broke.append("%02d後第%d期開%02d（到期沒開）" % (x, k, y))
+        for key in P1:
+            if key not in P0:
+                new.append("%02d後第%d期開%02d（近30期%d次中%d次）" % (key[0], key[1], key[2], P1[key][1], P1[key][0]))
+        log.append(dict(dt=D[i][0].isoformat(), n=sorted(D[i][1]), broke=broke, hit=due_hit, new=new, cool=cool))
+    return active, log, H
+
+
+def scan(g):
+    D = load(g)
+    n = len(D)
+    active, log, H = replay(g, D, LOG)
+    nd = next_date(g, D[-1][0])
+    rules = []
+    for key, (name, f) in RULES.items():
+        if key not in active and key not in PIN[g]:
+            continue
+        w = [H[key][j] for j in range(n - 10, n)]
+        h = sum(a for a, _, _ in w)
+        st, j = 0, n - 1
+        while j in H[key] and H[key][j][0]:
+            st, j = st + 1, j - 1
+        rules.append(dict(name=name, nums=sorted(f(D, n)), seq=[int(a) for a, _, _ in w], hit=h, streak=st,
+                          exp=round(sum(b for _, b, _ in w), 1), pin=key in PIN[g]))
+    rules.sort(key=lambda r: (-(r["hit"] - r["exp"]), -r["streak"]))
+    gaps = [dict(num=x, gap=gp, run=run, due=add_draws(g, D[-1][0], due - n + 1).isoformat(),
+                 dates=[D[due - gp * q][0].isoformat() for q in range(run + 1, 0, -1)])
+            for x, (gp, run, due) in gap_rules(D, n).items()]
+    gaps.sort(key=lambda r: (r["due"], r["num"]))
+    pairs = []
+    for (x, k, y), (v, t) in pair_rules(D, n, PIN_PAIR[g]).items():
+        last = max((j for j in range(n - k, n) if x in D[j][1]), default=None)
+        nxt = min((j + k for j in range(n - k, n) if x in D[j][1]), default=None)
+        pairs.append(dict(x=x, k=k, y=y, hit=v, tot=t, pin=(x, k, y) in PIN_PAIR[g],
+                          due=add_draws(g, D[-1][0], nxt - n + 1).isoformat() if last is not None else None))
+    pairs.sort(key=lambda r: (r["due"] or "9", -r["hit"] / max(1, r["tot"])))
+    votes = {}
+    for r in rules:
+        for x in r["nums"]:
+            votes[x] = votes.get(x, 0) + 1
+    due_nums = [dict(num=r["num"], why="每期連開" if r["gap"] == 1 else "每%d期開一次" % r["gap"]) for r in gaps if r["due"] == nd.isoformat()] + \
+               [dict(num=r["y"], why="%02d後第%d期" % (r["x"], r["k"])) for r in pairs if r["due"] == nd.isoformat()]
+    for d in due_nums:
+        votes[d["num"]] = votes.get(d["num"], 0) + 1
+    top = sorted(({"num": x, "v": v} for x, v in votes.items() if v >= 2), key=lambda r: (-r["v"], r["num"]))
+    return dict(last=log[-1]["dt"], last_n=log[-1]["n"], next=nd.isoformat(), rules=rules, gaps=gaps, pairs=pairs,
+                due=due_nums, top=top, log=log[::-1])
+
+
+def build():
+    """產生 data_rules.js；回傳有沒有變動。由 coincidence_scan.py 呼叫（雲端與 Mac 都會跑）"""
+    data = dict(games={g: scan(g) for g in ("539", "f5")})
+    js = ("// 近期規律資料，由 rule_watch.py 產生，請勿手改\n"
+          "// 描述近期走勢，不是預測，不構成任何選號建議\n"
+          "window.RULEWATCH = " + json.dumps(data, ensure_ascii=False, separators=(",", ":")) + ";\n")
+    old = open(OUT, encoding="utf-8").read() if os.path.exists(OUT) else ""
+    if old == js:
+        print("規律追蹤：沒有變動")
+        return False
+    open(OUT, "w", encoding="utf-8").write(js)
+    print("規律追蹤：已更新 data_rules.js")
+    return True
+
+
+# ── 通知（只在 Mac） ──
+def md(s):
+    return "%d/%d" % (int(s[5:7]), int(s[8:10]))
+
+
+def due_text(S):
+    by = {}
+    for d in S["due"]:
+        by.setdefault(d["num"], []).append(d["why"])
+    return "、".join("%02d（%s）" % (x, "／".join(w)) for x, w in sorted(by.items()))
+
+
+def result_text(g, e):
+    parts = []
+    for tag, k in (("斷了", "broke"), ("新規律", "new"), ("到期有開", "hit"), ("退燒", "cool")):
+        if e[k]:
+            parts.append("%s：%s" % (tag, "、".join(e[k])))
+    return "%s %s 開 %s｜%s" % (NAMES[g], md(e["dt"]), ff(e["n"]), "｜".join(parts)) if parts else ""
+
+
+def load_state():
+    try:
+        return json.load(open(STATE, encoding="utf-8"))
+    except Exception:  # noqa: BLE001  第一次跑或檔案壞掉
+        return {}
+
+
+def save_state(st):
+    tmp = STATE + ".tmp"
+    json.dump(st, open(tmp, "w", encoding="utf-8"), ensure_ascii=False)
+    os.replace(tmp, STATE)
+
+
+def desktop(title, msg):
+    q = lambda s: s.replace("\\", "").replace('"', "")
+    subprocess.run(["osascript", "-e", 'display notification "%s" with title "%s" sound name "Glass"' % (q(msg), q(title))],
+                   capture_output=True, timeout=20)
+
+
+def notify(now=None, send=desktop):
+    now = now or datetime.now(TW)
+    st = load_state()
+    first = not st
+    q = st.setdefault("queue", [])
+    for g in ("539", "f5"):
+        S = scan(g)
+        # 開獎結果：每期只通知一次；第一次啟用只記住目前期數，不補發舊事件
+        if st.get("res_" + g) != S["last"]:
+            for e in S["log"][::-1]:        # 一次補進好幾期時，每期各自說明
+                t = "" if first or e["dt"] <= st.get("res_" + g, "") else result_text(g, e)
+                if t:
+                    send("📐 規律變化", t)
+                    q.append(dict(t=t, exp=None))
+            st["res_" + g] = S["last"]
+        # 到期提醒：開獎前才發。539 當天下午起；F5（早上 10:30 開）前一天晚上起
+        nd = date.fromisoformat(S["next"])
+        lead = datetime(nd.year, nd.month, nd.day, 10, tzinfo=TW) if g == "539" else \
+            datetime(nd.year, nd.month, nd.day, 10, tzinfo=TW) - timedelta(hours=12)
+        close = datetime(nd.year, nd.month, nd.day, 20 if g == "539" else 10, 30, tzinfo=TW)
+        if S["due"] and lead <= now < close and st.get("due_" + g) != S["next"]:
+            t = "%s %s 到期：%s" % (NAMES[g], md(S["next"]), due_text(S))
+            send("⏰ 規律牌到期", t)
+            q.append(dict(t=t, exp=close.isoformat()))
+            st["due_" + g] = S["next"]
+    save_state(st)
+
+
+def digest(now=None):
+    now = now or datetime.now(TW)
+    st = load_state()
+    live = [m["t"] for m in st.get("queue", []) if not m["exp"] or datetime.fromisoformat(m["exp"]) > now]
+    st["queue"] = []
+    if st.get("res_539"):
+        save_state(st)
+    print("\n".join(live) if live else "（沒有新的規律通知）")
+
+
+def show():
+    for g in ("539", "f5"):
+        S = scan(g)
+        print("\n══ %s｜最新 %s 開 %s｜下一期 %s" % (NAMES[g], S["last"], ff(S["last_n"]), S["next"]))
+        print("到期：", due_text(S) or "無")
+        for r in S["rules"]:
+            print("  %s 近10期%d（隨機%.1f）連%d %s → %s" % ("📌" if r["pin"] else "🆕", r["hit"], r["exp"], r["streak"], r["name"], ff(r["nums"])))
+        for r in S["gaps"]:
+            print("  間隔 %02d 每%d期 ×%d → %s" % (r["num"], r["gap"], r["run"], r["due"]))
+        for r in S["pairs"]:
+            print("  帶號 %02d後第%d期開%02d %d/%d → %s" % (r["x"], r["k"], r["y"], r["hit"], r["tot"], r["due"]))
+        print("重疊：", " ".join("%02d(%d)" % (t["num"], t["v"]) for t in S["top"]))
+        for e in S["log"][:5]:
+            print(" ", e["dt"], ff(e["n"]), {k: e[k] for k in ("broke", "new", "hit", "cool") if e[k]})
+
+
+def replay_report():
+    for g in ("539", "f5"):
+        D = load(g)
+        _, log, _ = replay(g, D, 300)
+        c = {k: sum(len(e[k]) for e in log) / len(log) for k in ("broke", "new", "hit", "cool")}
+        c["新：組合型"] = sum("近10期" in t for e in log for t in e["new"]) / len(log)
+        c["新：間隔"] = sum("近" not in t for e in log for t in e["new"]) / len(log)
+        c["新：帶號"] = sum("近30期" in t for e in log for t in e["new"]) / len(log)
+        c["有事件的期數比例"] = sum(any(e[k] for k in ("broke", "new", "hit", "cool")) for e in log) / len(log)
+        print(NAMES[g], {k: round(v, 2) for k, v in c.items()})
+
+
+if __name__ == "__main__":
+    if "--show" in sys.argv:
+        show()
+    elif "--digest" in sys.argv:
+        digest()
+    elif "--replay" in sys.argv:
+        replay_report()
+    else:
+        build()
+        notify()

@@ -280,6 +280,12 @@ def main():
     except Exception as e:  # 每週統計壞掉不可拖垮巧合雷達
         print("⚠️ 每週統計失敗：", e)
         wk_changed = False
+    # 2026-12-26：「📐 規律」分頁資料（rule_watch.py），同樣由這裡帶，雲端也會更新；通知另由 update_all.sh 在 Mac 發
+    try:
+        import rule_watch
+        wk_changed = rule_watch.build() or wk_changed
+    except Exception as e:
+        print("⚠️ 規律追蹤失敗：", e)
     recs = {g: load_rec(GAMES[g]["file"]) for g in GAMES}
     out = dict(
         generated=datetime.now().strftime("%Y-%m-%d %H:%M"),
@@ -314,7 +320,7 @@ def main():
     if "--no-push" in sys.argv:
         return
     try:
-        subprocess.run(["git", "add", "data_coinc.js", "data_weekly.js"], cwd=HOME, check=True)
+        subprocess.run(["git", "add", "data_coinc.js", "data_weekly.js", "data_rules.js"], cwd=HOME, check=True)
         subprocess.run(["git", "commit", "-m", "巧合雷達更新 " + out["generated"]], cwd=HOME, check=True, capture_output=True)
         subprocess.run(["git", "push"], cwd=HOME, check=True, capture_output=True)
         print("巧合雷達：已推上線")

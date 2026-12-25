@@ -1,0 +1,59 @@
+// 📐 規律分頁（今彩539、天天樂共用）— 2026-12-26
+// 資料來自 data_rules.js（rule_watch.py 產生，每次有新開獎就重算）。描述近期走勢，不是預測，不構成任何選號建議。
+(function () {
+  const f2 = n => String(n).padStart(2, '0');
+  const md = s => +s.slice(5, 7) + '/' + +s.slice(8, 10);
+  const CSS = `
+  .ru-wrap{display:flex;flex-direction:column;gap:14px}
+  .ru-card{background:var(--card,#fff);border:1px solid var(--border,#e2e8f0);border-radius:12px;padding:14px 16px}
+  .ru-card h3{margin:0 0 8px;font-size:1rem}
+  .ru-note{font-size:.8rem;color:var(--muted,#475569);line-height:1.55}
+  .ru-row{padding:9px 0;border-top:1px dashed var(--border,#e2e8f0)}
+  .ru-row:first-of-type{border-top:none}
+  .ru-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+  .ru-ball{display:inline-flex;align-items:center;justify-content:center;min-width:28px;height:28px;font-size:.82rem;font-weight:700;margin:2px;border-radius:50%;background:var(--bg,#f0f4f8)}
+  .ru-ball.due{background:#16a34a;color:#fff}
+  .ru-ball small{font-size:.62rem;margin-left:1px;opacity:.75}
+  .ru-tag{font-size:.72rem;font-weight:700;border-radius:999px;padding:2px 8px;background:#dcfce7;color:#166534}
+  .ru-tag.off{background:#fee2e2;color:#991b1b}
+  .ru-seq{display:inline-flex;gap:2px}
+  .ru-seq i{width:10px;height:14px;border-radius:2px;background:var(--border,#cbd5e1)}
+  .ru-seq i.on{background:#16a34a}
+  `;
+  const balls = (a, c) => a.map(n => `<span class="ru-ball ${c || ''}">${f2(n)}</span>`).join('');
+  const gapName = r => r.gap === 1 ? `連續 ${r.run + 1} 期都開` : `每 ${r.gap} 期開一次`;
+
+  window.renderRules = function (el, game) {
+    const W = window.RULEWATCH, G = W && W.games[game];
+    if (!G) { el.innerHTML = '<div class="ru-card">規律資料還沒載入，請重新整理。</div>'; return; }
+    const rule = r => `<div class="ru-row"><div class="ru-head"><b>${r.name}</b>
+        ${r.streak ? `<span class="ru-tag">連 ${r.streak} 期</span>` : '<span class="ru-tag off">上期斷了</span>'}
+        <span class="ru-seq" title="近 10 期，左舊右新">${r.seq.map(x => `<i class="${x ? 'on' : ''}"></i>`).join('')}</span>
+        <span class="ru-note">近 10 期中 ${r.hit} 期（隨機約 ${r.exp}）</span></div>
+        <div>${balls(r.nums) || '<span class="ru-note">這期沒有對應號碼</span>'}</div></div>`;
+    const log = e => {
+      const p = [['斷了', e.broke], ['新規律', e.new], ['到期有開', e.hit], ['退燒', e.cool]].filter(x => x[1].length);
+      return `<div class="ru-row"><b>${md(e.dt)}</b> 開 ${e.n.map(f2).join(' ')}
+        ${p.length ? p.map(x => `<div class="ru-note"><b>${x[0]}</b>：${x[1].join('、')}</div>`).join('') : '<div class="ru-note">沒有變化</div>'}</div>`;
+    };
+    const none = t => `<div class="ru-note">${t}</div>`;
+    el.innerHTML = `<style>${CSS}</style><div class="ru-wrap">
+      <div class="ru-card"><h3>⏰ ${md(G.next)} 這期到期的號碼</h3>
+        ${G.due.length ? G.due.map(d => `<div class="ru-head"><span class="ru-ball due">${f2(d.num)}</span><span class="ru-note">${d.why}</span></div>`).join('') : none('這期沒有固定間隔或帶號到期。')}
+        ${G.top.length ? `<h3 style="margin-top:12px">多條規律同時點到</h3><div>${G.top.map(t => `<span class="ru-ball">${f2(t.num)}<small>×${t.v}</small></span>`).join('')}</div>` : ''}</div>
+      <div class="ru-card"><h3>📐 每期都有對應號碼的規律</h3>${none(`下面是 ${md(G.next)} 這期的號碼。至少開出一顆就算有中，綠格＝有中。`)}${G.rules.map(rule).join('')}</div>
+      <div class="ru-card"><h3>🔁 固定間隔</h3>${none('同一個號碼最近兩次間隔一樣，照同樣間隔算下一次。')}
+        ${G.gaps.length ? G.gaps.map(r => `<div class="ru-row ru-head"><span class="ru-ball">${f2(r.num)}</span><b>${gapName(r)}</b><span class="ru-note">${r.dates.map(md).join(' → ')}，下次 <b>${md(r.due)}</b></span></div>`).join('') : none('目前沒有。')}</div>
+      <div class="ru-card"><h3>🔗 開 A 之後開 B</h3>
+        ${G.pairs.length ? G.pairs.map(r => `<div class="ru-row ru-head"><b>${f2(r.x)} 開出後第 ${r.k} 期開 ${f2(r.y)}</b><span class="ru-note">近 30 期 ${r.tot} 次中 ${r.hit} 次${r.due ? `，下次 <b>${md(r.due)}</b>` : `，等 ${f2(r.x)} 開出`}</span></div>`).join('') : none('目前沒有。')}</div>
+      <div class="ru-card"><h3>📝 最近 10 期的變化</h3>${G.log.map(log).join('')}</div>
+      <div class="ru-card"><div class="ru-note">這頁整理<b>近期走勢</b>，跟「🎯 選號」的 A/B/C/D 四組是分開的。連續 3 期以上中斷才記「斷了」。
+        規律是從很多種組合裡找出來的，近期常出現不代表下一期機率比較高，僅供參考，不構成任何選號建議。</div></div>
+    </div>`;
+  };
+
+  // 網址帶 #rules 直接開規律分頁
+  window.addEventListener('load', () => {
+    if (location.hash === '#rules' && typeof window.go === 'function') window.go('rules');
+  });
+})();
