@@ -20,21 +20,25 @@
   .wk-bar i{display:block;width:10px;height:14px;border-radius:2px;background:var(--border,#e2e8f0)}
   .wk-bar i.on{background:#16a34a}
   .wk-odds{font-size:.75rem;color:var(--muted,#475569);margin-left:auto}
-  .wk-grid{overflow-x:auto}
-  .wk-grid table{border-collapse:collapse;font-size:.72rem;font-variant-numeric:tabular-nums}
-  .wk-grid th,.wk-grid td{padding:2px 3px;text-align:center;white-space:nowrap}
-  .wk-grid th{font-weight:600;color:var(--muted,#475569)}
-  .wk-grid td.c{width:22px;height:18px}
+  .wk-grid table{border-collapse:collapse;font-size:.74rem;font-variant-numeric:tabular-nums;width:100%}
+  .wk-grid th,.wk-grid td{padding:3px 1px;text-align:center;line-height:1.25}
+  .wk-grid th{font-weight:600;color:var(--muted,#475569);font-size:.68rem}
+  .wk-grid .heat{table-layout:fixed}
+  .wk-grid .heat th:first-child,.wk-grid .heat td:first-child{width:28px}
+  .wk-grid .heat th:last-child,.wk-grid .heat td:last-child{width:36px}
+  .wk-grid .heat td.n{padding-right:4px}
+  .wk-grid td.c{height:18px}
   .wk-grid td.c span{display:block;border-radius:3px;height:16px;line-height:16px;color:#fff;font-weight:700}
   .wk-grid td.n{font-weight:700;text-align:right;padding-right:6px}
   .wk-grid tr.all td.n{color:#16a34a}
-  .wk-grid td.k{font-weight:700;padding-left:6px}
+  .wk-grid td.k{font-weight:700}
   .wk-grid td.cur span{outline:1px dashed #94a3b8}
   .wk-sort{display:flex;gap:6px;margin-bottom:6px}
   .wk-sort button{border:1px solid var(--border,#e2e8f0);background:none;border-radius:999px;padding:3px 10px;font-size:.78rem;cursor:pointer;color:inherit}
   .wk-sort button.on{background:var(--primary,#16a34a);color:#fff;border-color:transparent}
   `;
   let sortBy = 'k';
+  const mdh = s => +s.slice(5, 7) + '<br>' + s.slice(8, 10);   // 方格欄名：月在上、日在下，手機才放得下 12 週
 
   const shade = c => c >= 3 ? '#15803d' : c === 2 ? '#22c55e' : '#86efac';
 
@@ -54,12 +58,11 @@
         <td style="text-align:left"><b>${x.weeks ? `連 ${x.weeks} 週` : '上週沒開'}</b>${all ? ' <span class="wk-note">（資料內從沒斷過）</span>' : ''}
           ${x.weeks ? `<br><span class="wk-note">從 ${ymd(x.since)} 那週起</span>` : ''}</td>
         <td><b>${x.best}</b> 週<br><span class="wk-note">${x.best_end ? '到 ' + ymd(x.best_end) + ' 那週' : ''}</span></td>
-        <td>${x.misses}/${x.total}</td>
-        <td>${x.last_miss ? ymd(x.last_miss) : '—'}</td>
+        <td>${x.misses}/${x.total}${x.last_miss ? `<br><span class="wk-note">上次 ${ymd(x.last_miss)}</span>` : ''}</td>
         <td>${x.weeks ? pct(x.p) : '—'}</td></tr>`;
     }).join('');
     const tc = (w, t) => w.nums.filter(n => n % 10 === t).reduce((a, n) => a + (w.cnt[n] || 0), 0);
-    const grid = `<table><tr><th>尾數</th>${cols.map(w => `<th>${md(w.start)}</th>`).join('')}${cur ? '<th>本週</th>' : ''}<th>週數</th></tr>
+    const grid = `<table class="heat"><tr><th>尾</th>${cols.map(w => `<th>${mdh(w.start)}</th>`).join('')}${cur ? '<th>本<br>週</th>' : ''}<th>週數</th></tr>
       ${[0,1,2,3,4,5,6,7,8,9].map(t => { const k = cols.filter(w => tc(w, t) > 0).length;
         return `<tr class="${k === cols.length ? 'all' : ''}"><td class="n">${t}</td>
         ${cols.map(w => { const c = tc(w, t); return `<td class="c">${c ? `<span style="background:${shade(c)}">${c}</span>` : ''}</td>`; }).join('')}
@@ -68,7 +71,7 @@
     return `<div class="wk-card"><h3>🔢 尾數：連續每週都有開（到 ${upto} 為止）</h3>
       <div class="wk-note">尾數＝個位數（例：尾 3＝03、13、23、33${G.M > 39 ? '、43' : ''}）。尾數比單一號碼容易開得多，一週有開的機率通常超過 ${G.M > 39 ? '80' : '95'}%，所以連很多週很正常；
         「隨機下連這麼久」＝純隨機時單一尾數能連這麼多週的機率。${G.first ? `「最長紀錄」從 ${G.first.replace(/-/g, '/')} 那週（資料最早一週）算起。` : ''}</div>
-      <div class="wk-grid"><table><tr><th>尾數</th><th style="text-align:left">目前連續</th><th>最長紀錄</th><th>斷過幾週</th><th>上次斷</th><th>隨機下連這麼久</th></tr>${rows}</table></div>
+      <div class="wk-grid"><table><tr><th>尾數</th><th style="text-align:left">目前連續</th><th>最長紀錄</th><th>斷過幾週</th><th>隨機下<br>連這麼久</th></tr>${rows}</table></div>
       <h3 style="margin-top:12px">最近 ${cols.length} 週，每個尾數開出幾顆</h3>
       <div class="wk-note">格子數字＝那週開出幾顆該尾數的號碼；空白＝那週整個尾數都沒開。</div>
       <div class="wk-grid">${grid}</div></div>`;
@@ -93,8 +96,8 @@
     const cols = weeks.slice().reverse();
     const cur = G.current;
     const rows = G.hit.slice().sort((a, b) => sortBy === 'k' ? (b.k - a.k || a.n - b.n) : a.n - b.n);
-    const grid = `<table><tr><th>號碼</th>${cols.map(w => `<th title="${w.start}～${w.end}，${w.draws} 期">${md(w.start)}</th>`).join('')}
-      ${cur ? '<th title="本週進行中，不計入">本週</th>' : ''}<th>週數</th></tr>
+    const grid = `<table class="heat"><tr><th>號</th>${cols.map(w => `<th title="${w.start}～${w.end}，${w.draws} 期">${mdh(w.start)}</th>`).join('')}
+      ${cur ? '<th title="本週進行中，不計入">本<br>週</th>' : ''}<th>週數</th></tr>
       ${rows.map(r => `<tr class="${r.k === cols.length ? 'all' : ''}"><td class="n">${f2(r.n)}</td>
         ${cols.map(w => { const c = w.cnt[r.n] || 0; return `<td class="c">${c ? `<span style="background:${shade(c)}">${c > 1 ? c : ''}</span>` : ''}</td>`; }).join('')}
         ${cur ? (() => { const c = cur.cnt[r.n] || 0; return `<td class="c cur">${c ? `<span style="background:${shade(c)};opacity:.55">${c > 1 ? c : ''}</span>` : '<span></span>'}</td>`; })() : ''}
