@@ -29,7 +29,7 @@
   .wk-grid .heat td.n{padding-right:4px}
   .wk-grid td.c{height:18px}
   .wk-grid td.c span{display:block;border-radius:3px;height:16px;line-height:16px;color:#fff;font-weight:700}
-  .wk-grid td.n{font-weight:700;text-align:right;padding-right:6px}
+  .wk-grid td.n{white-space:nowrap;font-weight:700;text-align:right;padding-right:6px}
   .wk-grid tr.all td.n{color:#16a34a}
   .wk-grid td.k{font-weight:700}
   .wk-grid td.cur span{outline:1px dashed #94a3b8}
