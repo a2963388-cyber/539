@@ -21,6 +21,13 @@
   .ru-seq i.on{background:#16a34a}
   `;
   const balls = (a, c) => a.map(n => `<span class="ru-ball ${c || ''}">${f2(n)}</span>`).join('');
+  // 理由相同的號碼併成一列（條件尾數一次 3～5 顆），手機上才不會拉很長
+  const group = list => {
+    const by = {}, out = {};
+    list.forEach(d => { const o = by[d.num] = by[d.num] || { num: d.num, ok: d.ok, w: [] }; o.w.push(d.why); });
+    Object.values(by).sort((a, b) => a.num - b.num).forEach(o => (out[o.w.join('／')] = out[o.w.join('／')] || []).push(o));
+    return Object.entries(out);
+  };
   const gapName = r => r.gap === 1 ? `連續 ${r.run + 1} 期都開` : `每 ${r.gap} 期開一次`;
 
   window.renderRules = function (el, game) {
@@ -39,7 +46,7 @@
     const none = t => `<div class="ru-note">${t}</div>`;
     el.innerHTML = `<style>${CSS}</style><div class="ru-wrap">
       <div class="ru-card"><h3>⏰ ${md(G.next)} 這期到期的號碼</h3>
-        ${G.due.length ? G.due.map(d => `<div class="ru-head"><span class="ru-ball due">${f2(d.num)}</span><span class="ru-note">${d.why}</span></div>`).join('') : none('這期沒有到期號碼。')}
+        ${G.due.length ? group(G.due).map(([w, v]) => `<div class="ru-head"><span>${balls(v.map(o => o.num), 'due')}</span><span class="ru-note">${w}</span></div>`).join('') : none('這期沒有到期號碼。')}
         ${G.top.length ? `<h3 style="margin-top:12px">多條規律同時點到</h3><div>${G.top.map(t => `<span class="ru-ball">${f2(t.num)}<small>×${t.v}</small></span>`).join('')}</div>` : ''}</div>
       <div class="ru-card"><h3>📐 每期都有對應號碼的規律</h3>${none(`下面是 ${md(G.next)} 這期的號碼。至少開出一顆就算有中，綠格＝有中。`)}${G.rules.map(rule).join('')}</div>
       <div class="ru-card"><h3>🔁 固定間隔</h3>${none('同一個號碼最近兩次間隔一樣，照同樣間隔算下一次。')}
@@ -73,14 +80,12 @@
     const row = r => `<div class="ru-row"><div class="ru-head"><b>${md(r.dt)}</b>
         <span class="ru-note">開 ${r.n.map(f2).join(' ')}${r.e ? ' 特' + f2(r.e) : ''}</span>
         ${r.due.length ? `<span class="ru-tag ${r.due.some(d => d.ok) ? '' : 'off'}">${r.due.length} 顆中 ${r.due.filter(d => d.ok).length} 顆</span>` : '<span class="ru-note">這期沒有到期號碼</span>'}</div>
-        ${r.due.map(d => `<div class="ru-head"><span class="ru-ball ${d.ok ? 'due' : ''}">${f2(d.num)}</span><span class="ru-note">${d.ok ? '✓ 開出' : '✗ 沒開'}｜${d.why}</span></div>`).join('')}</div>`;
-    const by = {};
-    G.due.forEach(d => (by[d.num] = by[d.num] || []).push(d.why));
-    const next = Object.keys(by).map(Number).sort((a, b) => a - b);
+        ${group(r.due).map(([w, v]) => `<div class="ru-head"><span>${v.map(o => balls([o.num], o.ok ? 'due' : '')).join('')}</span><span class="ru-note">${v.some(o => o.ok) ? '✓ 開 ' + v.filter(o => o.ok).map(o => f2(o.num)).join(' ') : '✗ 沒開'}｜${w}</span></div>`).join('')}</div>`;
+    const next = group(G.due);
     return `<style>${CSS}</style><div class="card" style="border-top:4px solid #2563eb">
       <h3>📐 規律到期號碼中獎率</h3>
       <div><b>⏳ ${md(G.next)} 等開獎</b></div>
-      ${next.length ? next.map(x => `<div class="ru-head"><span class="ru-ball">${f2(x)}</span><span class="ru-note">${by[x].join('／')}</span></div>`).join('') : '<div class="ru-note">這期沒有到期號碼。</div>'}
+      ${next.length ? next.map(([w, v]) => `<div class="ru-head"><span>${balls(v.map(o => o.num))}</span><span class="ru-note">${w}</span></div>`).join('') : '<div class="ru-note">這期沒有到期號碼。</div>'}
       <h3 style="margin-top:14px">正式紀錄（${md(T.start)} 起）</h3>
       ${T.live.days ? table(T.live) : '<div class="ru-note">還沒有開獎結果，開獎後自動結算。</div>'}
       ${T.rows.slice(0, 20).map(row).join('')}

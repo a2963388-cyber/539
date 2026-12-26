@@ -150,8 +150,23 @@ def cond_week(g, a, p, b):
 
 
 # since＝開始追蹤日：中獎追蹤只從這天起算，不回頭算進挑選前的期數
+WEEK = "一二三四五六日"
+
+
+def cweek(g, a, p, b, since):
+    return dict(name="禮拜%s第%d顆的尾數 → %s禮拜%s再開" % (WEEK[a], p, "下" if b <= a else "", WEEK[b]),
+                short="禮拜%s第%d顆" % (WEEK[a], p), wait="等禮拜%s開獎" % WEEK[a], since=since, f=cond_week(g, a, p, b))
+
+
+def cpos(g, p, x, q, since):
+    return dict(name="%02d 開在第%d顆 → 下一期開第%d顆的尾數" % (x, p, q), short="%02d在第%d顆" % (x, p),
+                wait="等 %02d 開在第%d顆" % (x, p), since=since, f=cond_pos(g, p, x, q))
+
+
 COND = {
-    "539": [], "m6": [],
+    "539": [cweek("539", 3, 4, 0, "2026-12-27"), cweek("539", 3, 5, 0, "2026-12-27"), cweek("539", 3, 1, 0, "2026-12-27"),
+            cweek("539", 2, 5, 5, "2026-12-27"), cpos("539", 3, 21, 1, "2026-12-27"), cpos("539", 5, 34, 1, "2026-12-27")],
+    "m6": [cweek("m6", 5, 4, 5, "2026-12-27"), cweek("m6", 1, 2, 5, "2026-12-27"), cpos("m6", 6, 43, 5, "2026-12-27")],
     "f5": [
         dict(name="22 開在第3顆 → 下一期開第5顆的尾數", short="22在第3顆", wait="等 22 開在第3顆",
              since="2026-12-27", f=cond_pos("f5", 3, 22, 5)),
