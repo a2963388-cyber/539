@@ -7,6 +7,7 @@
 - 組合型：每期算出一組號碼，至少開一顆＝有中（尾數加減、隔 k 期重開、連莊、鄰號、尾數、區段…）
 - 固定間隔型：同一號碼最近兩次間隔相同（g、g）⇒ 下一次照 g 期後到期
 - 帶號型：A 開出後第 k 期開 B（近 30 期）
+- 條件尾數型（2026-12-27 鈞洋提出）：符合條件時才到期，看某一顆的尾數有沒有再開（COND）
 通知三種：到期（開獎前）、斷了、新規律。同一彩種同一期合併成一則。
 
 設計：清單與事件全部由歷史開獎「重播」算出，不存狀態 ⇒ 雲端與 Mac 算出來一樣，漏跑也不會錯亂。
@@ -127,6 +128,71 @@ PIN_PAIR = {"f5": [], "m6": [(38, 3, 8), (18, 6, 11)], "539": [(16, 3, 38), (6, 
 PIN_SINCE = {}
 
 
+# ── 條件尾數：平常不出號，符合條件的那一期才到期。f(D, i, dt) 回傳第 i 期（開獎日 dt）的候選號碼，沒到期回空集合 ──
+def tail_nums(g, t):
+    return {x for x in range(1, BIG[g] + 1) if x % 10 == t % 10}
+
+
+def cond_pos(g, p, x, q):
+    """上期 x 開在第 p 顆 ⇒ 這期看上期第 q 顆的尾數"""
+    return lambda D, i, dt: tail_nums(g, D[i-1][2][q-1]) if D[i-1][2][p-1] == x else set()
+
+
+def cond_week(g, a, p, b):
+    """禮拜 a 第 p 顆的尾數 ⇒ 同一輪禮拜 b 再開（a、b 為台灣日期，0＝禮拜一）"""
+    def f(D, i, dt):
+        if dt.weekday() != b:
+            return set()
+        src = dt - timedelta(days=(b - a) % 7 or 7)
+        r = next((D[j] for j in range(i - 1, max(-1, i - 9), -1) if D[j][0] == src), None)
+        return tail_nums(g, r[2][p-1]) if r else set()
+    return f
+
+
+# since＝開始追蹤日：中獎追蹤只從這天起算，不回頭算進挑選前的期數
+COND = {
+    "539": [], "m6": [],
+    "f5": [
+        dict(name="22 開在第3顆 → 下一期開第5顆的尾數", short="22在第3顆", wait="等 22 開在第3顆",
+             since="2026-12-27", f=cond_pos("f5", 3, 22, 5)),
+        dict(name="台灣禮拜二第3顆的尾數 → 禮拜五再開（美國日期是禮拜一 → 禮拜四）", short="禮拜二第3顆", wait="等禮拜二開獎",
+             since="2026-12-27", f=cond_week("f5", 1, 3, 4)),
+    ],
+}
+
+
+def draw_date(g, D, i):
+    return D[i][0] if i < len(D) else next_date(g, D[-1][0])
+
+
+def cond_hist(g, D, c, end, want=10):
+    """第 end 期之前，最近 want 次到期：[(期數索引, 候選號碼, 有沒有中)]，舊的在前"""
+    out = []
+    for i in range(end - 1, 20, -1):
+        s = c["f"](D, i, D[i][0])
+        if s:
+            out.append((i, s, bool(s & D[i][1])))
+            if len(out) >= want:
+                break
+    return out[::-1]
+
+
+def cond_list(g, D):
+    n, out = len(D), []
+    for c in COND[g]:
+        w = cond_hist(g, D, c, n, 60)
+        st = 0
+        while st < len(w) and w[-1 - st][2]:
+            st += 1
+        w = w[-10:]
+        s = c["f"](D, n, draw_date(g, D, n))
+        out.append(dict(name=c["name"], wait=c["wait"], hit=sum(h for _, _, h in w), tot=len(w), streak=st,
+                        exp=round(sum(p_any(len(k), BIG[g], DRAWN[g]) for _, k, _ in w), 1), seq=[int(h) for _, _, h in w],
+                        nums=sorted(s), due=draw_date(g, D, n).isoformat() if s else None,
+                        last=[dict(dt=D[i][0].isoformat(), nums=sorted(k), ok=sorted(k & D[i][1])) for i, k, _ in w[::-1][:5]]))
+    return out
+
+
 def gname(x, gp):
     return "%02d 每期連開" % x if gp == 1 else "%02d 每%d期" % (x, gp)
 
@@ -198,11 +264,12 @@ def pair_rules(D, i, pins):
     return out
 
 
-def due_at(g, D, i, pins):
+def due_at(g, D, i, pins, conds=()):
     """第 i 期開獎前到期的號碼：[(號碼, 種類, 說明)]；只用第 i 期之前的資料"""
     out = [(x, "gap", "每期連開" if gp == 1 else "每%d期開一次" % gp)
            for x, (gp, _, due) in sorted(gap_rules(D, i, BIG[g]).items()) if due == i]
-    return out + [(y, "pair", "%02d後第%d期" % (x, k)) for (x, k, y) in sorted(pair_rules(D, i, pins)) if x in D[i - k][1]]
+    out += [(y, "pair", "%02d後第%d期" % (x, k)) for (x, k, y) in sorted(pair_rules(D, i, pins)) if x in D[i - k][1]]
+    return out + [(x, "cond", "%s，看尾%d" % (c["short"], x % 10)) for c in conds for x in sorted(c["f"](D, i, draw_date(g, D, i)))]
 
 
 def track(g, D):
@@ -215,8 +282,9 @@ def track(g, D):
         for i in range(a, b):
             dt = D[i][0].isoformat()
             pins = [k for k in PIN_PAIR[g] if PIN_SINCE.get((g, k), TRACK_START) <= dt] if pinned else []
+            conds = [c for c in COND[g] if c["since"] <= dt] if pinned else []
             by = {}
-            for x, kind, why in due_at(g, D, i, pins):
+            for x, kind, why in due_at(g, D, i, pins, conds):
                 by.setdefault(x, []).append((kind, why))
             out.append(dict(dt=dt, n=D[i][2], e=next(iter(D[i][1] - set(D[i][2])), None),
                             due=[dict(num=x, ok=int(x in D[i][1]), kind=sorted({k for k, _ in w}), why="／".join(t for _, t in w))
@@ -231,7 +299,7 @@ def track(g, D):
         # 隨機對照：同樣顆數下，一期至少中一顆的機率加總
         return dict(draws=len(R), days=len(q), win=sum(any(d["ok"] for d in r["due"]) for r in q),
                     winexp=round(sum(p_any(len(r["due"]), BIG[g], DRAWN[g]) for r in q), 1),
-                    all=c(), gap=c("gap"), pair=c("pair"))
+                    all=c(), gap=c("gap"), pair=c("pair"), cond=c("cond"))
 
     live, back = rows(first, n, True), rows(max(200, first - TRACK_BACK), first, False)
     return dict(start=TRACK_START, rnd=round(100 * DRAWN[g] / BIG[g], 1), live=summ(live), back=summ(back),
@@ -293,6 +361,12 @@ def replay(g, D, span):
                     due_hit.append("%02d後第%d期開%02d" % (x, k, y))
                 else:
                     broke.append("%02d後第%d期開%02d（到期沒開）" % (x, k, y))
+        for c in COND[g]:
+            s = c["f"](D, i, D[i][0])
+            if s and s & D[i][1]:
+                due_hit.append("%s尾%d" % (c["short"], min(s) % 10))
+            elif s:
+                broke.append("%s尾%d（到期沒開）" % (c["short"], min(s) % 10))
         for key in P1:
             if key not in P0:
                 new.append("%02d後第%d期開%02d（近30期%d次中%d次）" % (key[0], key[1], key[2], P1[key][1], P1[key][0]))
@@ -332,11 +406,11 @@ def scan(g):
     for r in rules:
         for x in r["nums"]:
             votes[x] = votes.get(x, 0) + 1
-    due_nums = [dict(num=x, why=w) for x, _, w in due_at(g, D, n, PIN_PAIR[g])]
+    due_nums = [dict(num=x, why=w) for x, _, w in due_at(g, D, n, PIN_PAIR[g], COND[g])]
     for d in due_nums:
         votes[d["num"]] = votes.get(d["num"], 0) + 1
     top = sorted(({"num": x, "v": v} for x, v in votes.items() if v >= 2), key=lambda r: (-r["v"], r["num"]))
-    return dict(last=log[-1]["dt"], last_n=log[-1]["n"], next=nd.isoformat(), rules=rules, gaps=gaps, pairs=pairs,
+    return dict(last=log[-1]["dt"], last_n=log[-1]["n"], next=nd.isoformat(), rules=rules, gaps=gaps, pairs=pairs, conds=cond_list(g, D),
                 due=due_nums, top=top, log=log[::-1], track=track(g, D))
 
 
@@ -364,7 +438,10 @@ def due_text(S):
     by = {}
     for d in S["due"]:
         by.setdefault(d["num"], []).append(d["why"])
-    return "、".join("%02d（%s）" % (x, "／".join(w)) for x, w in sorted(by.items()))
+    grp = {}                    # 理由相同的號碼併在一起（條件尾數一次 3～5 顆）
+    for x, w in sorted(by.items()):
+        grp.setdefault("／".join(w), []).append(x)
+    return "、".join("%s（%s）" % (ff(xs), w) for w, xs in grp.items())
 
 
 def result_text(g, e):
@@ -439,8 +516,8 @@ def show():
         print("到期：", due_text(S) or "無")
         for t, k in (("正式", "live"), ("回推", "back")):
             v = S["track"][k]
-            print("中獎追蹤（%s）：%d 期有到期號碼，%d 期有中；%d 顆中 %d 顆（隨機約 %s%%）；間隔 %s 帶號 %s" % (
-                t, v["days"], v["win"], v["all"][1], v["all"][0], S["track"]["rnd"], v["gap"], v["pair"]))
+            print("中獎追蹤（%s）：%d 期有到期號碼，%d 期有中；%d 顆中 %d 顆（隨機約 %s%%）；間隔 %s 帶號 %s 條件 %s" % (
+                t, v["days"], v["win"], v["all"][1], v["all"][0], S["track"]["rnd"], v["gap"], v["pair"], v["cond"]))
         for r in S["track"]["rows"][:3]:
             print("  ", r["dt"], "開", ff(r["n"]), "｜到期", " ".join("%02d%s" % (d["num"], "✓" if d["ok"] else "✗") for d in r["due"]) or "無")
         for r in S["rules"]:
@@ -449,6 +526,9 @@ def show():
             print("  間隔 %02d 每%d期 ×%d → %s" % (r["num"], r["gap"], r["run"], r["due"]))
         for r in S["pairs"]:
             print("  帶號 %02d後第%d期開%02d %d/%d → %s" % (r["x"], r["k"], r["y"], r["hit"], r["tot"], r["due"]))
+        for r in S["conds"]:
+            print("  條件 %s 近%d次中%d（隨機%.1f）連%d → %s" % (r["name"], r["tot"], r["hit"], r["exp"], r["streak"],
+                                                       "%s %s" % (r["due"], ff(r["nums"])) if r["due"] else r["wait"]))
         print("重疊：", " ".join("%02d(%d)" % (t["num"], t["v"]) for t in S["top"]))
         for e in S["log"][:5]:
             print(" ", e["dt"], ff(e["n"]), {k: e[k] for k in ("broke", "new", "hit", "cool") if e[k]})

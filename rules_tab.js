@@ -39,13 +39,20 @@
     const none = t => `<div class="ru-note">${t}</div>`;
     el.innerHTML = `<style>${CSS}</style><div class="ru-wrap">
       <div class="ru-card"><h3>⏰ ${md(G.next)} 這期到期的號碼</h3>
-        ${G.due.length ? G.due.map(d => `<div class="ru-head"><span class="ru-ball due">${f2(d.num)}</span><span class="ru-note">${d.why}</span></div>`).join('') : none('這期沒有固定間隔或帶號到期。')}
+        ${G.due.length ? G.due.map(d => `<div class="ru-head"><span class="ru-ball due">${f2(d.num)}</span><span class="ru-note">${d.why}</span></div>`).join('') : none('這期沒有到期號碼。')}
         ${G.top.length ? `<h3 style="margin-top:12px">多條規律同時點到</h3><div>${G.top.map(t => `<span class="ru-ball">${f2(t.num)}<small>×${t.v}</small></span>`).join('')}</div>` : ''}</div>
       <div class="ru-card"><h3>📐 每期都有對應號碼的規律</h3>${none(`下面是 ${md(G.next)} 這期的號碼。至少開出一顆就算有中，綠格＝有中。`)}${G.rules.map(rule).join('')}</div>
       <div class="ru-card"><h3>🔁 固定間隔</h3>${none('同一個號碼最近兩次間隔一樣，照同樣間隔算下一次。')}
         ${G.gaps.length ? G.gaps.map(r => `<div class="ru-row ru-head"><span class="ru-ball">${f2(r.num)}</span><b>${gapName(r)}</b><span class="ru-note">${r.dates.map(md).join(' → ')}，下次 <b>${md(r.due)}</b></span></div>`).join('') : none('目前沒有。')}</div>
       <div class="ru-card"><h3>🔗 開 A 之後開 B</h3>
         ${G.pairs.length ? G.pairs.map(r => `<div class="ru-row ru-head"><b>${f2(r.x)} 開出後第 ${r.k} 期開 ${f2(r.y)}</b><span class="ru-note">近 30 期 ${r.tot} 次中 ${r.hit} 次${r.due ? `，下次 <b>${md(r.due)}</b>` : `，等 ${f2(r.x)} 開出`}</span></div>`).join('') : none('目前沒有。')}</div>
+      ${(G.conds || []).length ? `<div class="ru-card"><h3>🧩 符合條件才看的尾數</h3>${none('平常不看，條件成立的那一期才到期。綠格＝那次有中。')}
+        ${G.conds.map(r => `<div class="ru-row"><div class="ru-head"><b>${r.name}</b>
+          ${r.streak ? `<span class="ru-tag">連中 ${r.streak} 次</span>` : '<span class="ru-tag off">上次沒中</span>'}
+          <span class="ru-seq" title="近 10 次，左舊右新">${r.seq.map(x => `<i class="${x ? 'on' : ''}"></i>`).join('')}</span>
+          <span class="ru-note">近 ${r.tot} 次中 ${r.hit} 次（隨機約 ${r.exp}）</span></div>
+          ${r.due ? `<div class="ru-head"><span class="ru-note"><b>${md(r.due)} 到期</b></span><span>${balls(r.nums, 'due')}</span></div>` : `<div class="ru-note">${r.wait}</div>`}
+          ${r.last.map(x => `<div class="ru-note">${md(x.dt)} 看尾 ${x.nums[0] % 10}：${x.ok.length ? '✓ 開 ' + x.ok.map(f2).join(' ') : '✗ 沒開'}</div>`).join('')}</div>`).join('')}</div>` : ''}
       <div class="ru-card"><h3>📝 最近 10 期的變化</h3>${G.log.map(log).join('')}</div>
       <div class="ru-card"><div class="ru-note">這頁整理<b>近期走勢</b>，跟「🎯 選號」的 A/B/C/D 四組是分開的。連續 3 期以上中斷才記「斷了」。
         規律是從很多種組合裡找出來的，${game === 'm6' ? '六合彩有沒有開含特別號，位置（第幾顆）只算主 6 碼；下期日期照二、四、六推算，停開會順延。' : ''}近期常出現不代表下一期機率比較高，僅供參考，不構成任何選號建議。</div></div>
@@ -61,7 +68,7 @@
     const line = (name, a) => `<tr><td>${name}</td>${td(a[1])}${td(a[0])}${td(pct(a), 1)}${td(T.rnd + '%')}</tr>`;
     const table = S => `<div style="overflow-x:auto"><table>
         <thead><tr><th>到期種類</th><th>到期顆數</th><th>開出</th><th>中獎率</th><th>隨機約</th></tr></thead>
-        <tbody>${line('<b>全部</b>', S.all)}${line('固定間隔', S.gap)}${line('開 A 之後開 B', S.pair)}</tbody></table></div>
+        <tbody>${line('<b>全部</b>', S.all)}${line('固定間隔', S.gap)}${line('開 A 之後開 B', S.pair)}${S.cond && S.cond[1] ? line('條件尾數', S.cond) : ''}</tbody></table></div>
       <div class="ru-note" style="margin-top:6px">有到期號碼的 ${S.days} 期裡，<b>${S.win} 期至少中一顆</b>（${pct([S.win, S.days])}），隨機約 ${S.winexp} 期。</div>`;
     const row = r => `<div class="ru-row"><div class="ru-head"><b>${md(r.dt)}</b>
         <span class="ru-note">開 ${r.n.map(f2).join(' ')}${r.e ? ' 特' + f2(r.e) : ''}</span>
