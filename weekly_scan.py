@@ -72,9 +72,12 @@ def scan_game(g, today):
 
     this_monday = today - timedelta(days=today.weekday())
     # 2026-12-13 鈞洋要求週日就要看到本週：星期日中午後（F5 週日早上 10:30 已公布，539 週日不開，
-    # 六合幾乎不在週日開）本週視為完整週，「本週進行中」改從下週一開始
+    # 六合若禮拜六沒開、順延到今天，等開完才算）本週視為完整週，「本週進行中」改從下週一開始
     if today.weekday() == 6 and datetime.now(TW).hour >= 12 and today == datetime.now(TW).date():
-        this_monday += timedelta(days=7)
+        got = {r["dt"] for r in recs}
+        wait = g == "m6" and today.isoformat() not in got and (today - timedelta(days=1)).isoformat() not in got
+        if not wait:
+            this_monday += timedelta(days=7)
     done = sorted([wk for wk in weeks if wk < this_monday], reverse=True)   # 已結束的週，新→舊
     # 中間停開整週（六合賽馬季空窗）也算一週：該週 0 期、沒有號碼 ⇒ 連續中斷
     if done:

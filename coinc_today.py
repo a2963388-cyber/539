@@ -29,6 +29,21 @@ MC = 4000
 DRAW_DAYS = {"539": {0, 1, 2, 3, 4, 5}, "f5": {0, 1, 2, 3, 4, 5, 6}, "m6": {1, 3, 5}}
 
 
+def m6_postponed(drawn, D):
+    """六合禮拜六沒開 ⇒ 順延到禮拜日（2026-12-27）。drawn＝已開獎日期集合；D 是不是順延的那個禮拜日"""
+    return D.weekday() == 6 and D - timedelta(days=1) not in drawn
+
+
+def is_draw_day(g, drawn, D, today):
+    if D in drawn:
+        return True
+    if g != "m6":
+        return D.weekday() in DRAW_DAYS[g]
+    if D.weekday() == 6:                      # 禮拜六過了還沒開，才把禮拜日當開獎日
+        return D - timedelta(days=1) < today and m6_postponed(drawn, D)
+    return D.weekday() in DRAW_DAYS[g] and D >= today   # 過了沒開的日子不放
+
+
 def all_draws(g, base_rec, cfg):
     """全歷史（台灣日期）：[(date, nums_main, special)]，以台灣日期去重，BASE_REC 優先"""
     out = {}
@@ -108,6 +123,9 @@ def card(g, cfg, draws, D, items_by_date):
                wk_n=len(wk), top_wk=top_wk, cold_wk=cold_wk, wk_mean=round(len(wk) * p1, 1), wk_max=emax_wk,
                samedig=D.month == D.day)
 
+    if g == "m6" and D.weekday() == 6 and m6_postponed({x[0] for x in draws}, D):
+        out["post"] = "%d/%d" % ((D - timedelta(days=1)).month, (D - timedelta(days=1)).day)
+
     # ⑤ 當天已開
     if today:
         tc = codes(today[1], today[2], special)
@@ -127,7 +145,8 @@ def build(games, base_recs, items_by_game):
         ibd = defaultdict(list)
         for it in items_by_game[g]:
             ibd[it["date"]].append(dict(tag=it["tag"], text=it["text"], odds=it["odds"], p=it["p"]))
+        drawn = {x[0] for x in draws}
         days = [t0 + timedelta(days=i) for i in range(-1, DAYS_AHEAD)]
-        cards = [card(g, cfg, draws, D, ibd) for D in days if D.weekday() in DRAW_DAYS[g]]
+        cards = [card(g, cfg, draws, D, ibd) for D in days if is_draw_day(g, drawn, D, t0)]
         res[g] = dict(span="%d～%d" % (draws[0][0].year, draws[-1][0].year), total=len(draws), cards=cards)
     return res

@@ -122,7 +122,7 @@
       <div class="wk-card"><h3>🗓️ 最近一週開出的號碼（${span(L)}，${L.draws} 期，共 ${L.nums.length} 個不同號碼）</h3>
         <div>${ballsOf(L)}</div><div class="wk-note">×2、×3＝那週開了幾次。</div>
         ${cur ? `<h3 style="margin-top:12px">⏳ 本週進行中（${span(cur)}，已開 ${cur.draws} 期）</h3><div>${ballsOf(cur)}</div>
-        <div class="wk-note">本週還沒結束，星期日中午過後才正式算進統計。</div>` : ''}
+        <div class="wk-note">本週還沒結束，星期日中午過後才正式算進統計${game === 'm6' ? '；六合順延到禮拜日開的那週，等開完才算' : ''}。</div>` : ''}
       </div>
 
       <div class="wk-card"><h3>📊 最近 ${cols.length} 週，每個號碼有幾週開出</h3>

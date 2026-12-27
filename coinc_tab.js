@@ -88,6 +88,7 @@
   const nl = a => a.map(x => f2(x.n) + '（' + x.c + ' 次）').join('、');
   function todayText(c, game) {
     const L = [`🎲 ${c.md}（${c.wd}）${NAME[game]} 巧合`];
+    if (c.post) L.push(`・禮拜六（${c.post}）沒開，順延到禮拜日開獎`);
     if (c.samedig) L.push(`・今天是 ${c.md} 同號日`);
     L.push(`・歷年 ${c.md} 開過 ${c.same_n} 期（${c.first_year || '-'} 年起）`);
     c.datenums.forEach(d => L.push(`・${f2(d.n)} 號（${d.why}）在歷年 ${c.md} 開出 ${d.hit} 次（隨機平均 ${d.exp}）`));
@@ -120,6 +121,7 @@
         <button onclick="window.__czDay(${i + 1},'${game}')" ${i === cards.length - 1 ? 'disabled' : ''}>›</button>
         <button class="cz-share" onclick="window.__czShare()">📤 分享</button></div>
       <div class="cz-note">${NAME[game]}全歷史 ${T.total.toLocaleString()} 期（${T.span}）裡，跟「${c.md}」和「星期${c.wd}」有關的巧合。${c.samedig ? '<span class="cz-hl">今天是同號日</span>' : ''}</div>
+      ${c.post ? `<div class="cz-line" style="margin-top:6px"><span class="cz-hl">🗓️ 禮拜日開獎</span> 禮拜六（${c.post}）沒開，順延到 ${c.md}。歷史上六合在禮拜日開過 <b>${c.wk_n}</b> 期。</div>` : ''}
 
       ${R ? `<div class="cz-sec"><b class="t">🎯 ${isToday ? '今天' : c.md} 開出（${esc(R.draw)}）</b>
         <div>${ballsHL(R.n, dset)}${R.e ? `<span class="cz-ball cz-sp${dset.has(R.e) ? ' cz-hit' : ''}">${f2(R.e)}</span>` : ''}</div>
@@ -142,7 +144,7 @@
 
       <div class="cz-sec"><b class="t">📜 歷年 ${c.md} 開獎</b>
         ${c.hist.length ? `<div class="cz-hist">${c.hist.map(h => `<span>${h.y}</span><span class="cz-note">星期${h.wd}</span><span>${ballsHL(h.n, dset)}${h.e ? `<span class="cz-ball cz-sp${dset.has(h.e) ? ' cz-hit' : ''}">${f2(h.e)}</span>` : ''}</span>`).join('')}</div>
-          <div class="cz-note">黃底＝日期號碼。沒列到的年份是那天沒開獎（星期日／停開）。</div>` : '<div class="cz-note">沒有歷史資料。</div>'}</div>
+          <div class="cz-note">黃底＝日期號碼。沒列到的年份是那天沒開獎。</div>` : '<div class="cz-note">沒有歷史資料。</div>'}</div>
       <div class="cz-note" style="margin-top:8px">這是描述，不是預測：歷年今天開過什麼，不會讓今天更容易或更不容易開，不構成任何選號建議。</div>
     </div>`;
   }
@@ -182,7 +184,7 @@
       </div>
 
       <div class="cz-card"><h3>${game === 'm6' ? '🌙 539 × 六合：同一晚撞號' : '☀️→🌙 早上 F5 × 晚上 539：同一天撞號'}</h3>
-        <div class="cz-note">${game === 'm6' ? '星期二、四、六兩個彩種同一晚開獎（六合含特別號）。' : 'F5 台灣早上約 10:30 公布，539 晚上開；同一個台灣日期配對。'}黃底＝兩邊都開的號碼。</div>
+        <div class="cz-note">${game === 'm6' ? '兩個彩種同一晚都有開才配對（六合含特別號）；六合順延到禮拜日那期，539 沒開，所以不列。' : 'F5 台灣早上約 10:30 公布，539 晚上開；同一個台灣日期配對。'}黃底＝兩邊都開的號碼。</div>
         ${crossRows(game, C)}
       </div>
 
