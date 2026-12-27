@@ -9,6 +9,7 @@
 - 帶號型：A 開出後第 k 期開 B（近 30 期）
 - 條件尾數型（2026-12-27 鈞洋提出）：符合條件時才到期，看某一顆的尾數有沒有再開（COND）
 - 不出尾數型（2026-12-27）：反過來看哪個尾數近期都沒開，沒開＝準（AVOID）；不併入到期號碼與重疊次數
+- 幾期內開型（2026-12-28 鈞洋提出）：x 開在第 p 顆 ⇒ 下 w 期內開出 nums 任一顆就算準（WIN）；獨立追蹤，不併入到期號碼與重疊次數
 通知三種：到期（開獎前）、斷了、新規律。同一彩種同一期合併成一則。
 
 設計：清單與事件全部由歷史開獎「重播」算出，不存狀態 ⇒ 雲端與 Mac 算出來一樣，漏跑也不會錯亂。
@@ -394,6 +395,51 @@ def avoid_data(g, D):
                 ok=ok, tot=tot, exp=round(ex, 1), rows=rows)
 
 
+# ── 幾期內開：x 開在第 p 顆（由小到大）⇒ 下 w 期內開出 nums 任一顆＝準，開出就結束。since＝正式追蹤起算日 ──
+def win(p, x, nums, since, w=3):
+    return dict(p=p, x=x, nums=nums, since=since, w=w, name="%02d 開在第%d顆 → 下%s期內開 %s" % (x, p, "一二三四五六"[w-1], " ".join("%02d" % v for v in nums)))
+
+
+WIN = {"539": [win(3, 15, (24, 29, 35), "2026-12-28")], "f5": [], "m6": []}
+
+
+def win_at(g, D, c, i):
+    """第 i 期觸發的那一次：(第幾期中 或 None, 中的號碼, 結束了沒)"""
+    for k in range(1, c["w"] + 1):
+        if i + k >= len(D):
+            return None, [], False
+        h = sorted(set(c["nums"]) & D[i+k][1])
+        if h:
+            return k, h, True
+    return None, [], True
+
+
+def win_data(g, D):
+    n, rules, rows, ok, tot, ex = len(D), [], [], 0, 0, 0.0
+    for c in WIN[g]:
+        p1 = p_any(len(c["nums"]), BIG[g], DRAWN[g])
+        ev = [(i,) + win_at(g, D, c, i) for i in range(n) if D[i][2][c["p"]-1] == c["x"]]
+        done = [e for e in ev if e[3]]
+        st = 0
+        while st < len(done) and done[-1-st][1]:
+            st += 1
+        item = lambda e: dict(dt=D[e[0]][0].isoformat(), k=e[1], hd=D[e[0]+e[1]][0].isoformat() if e[1] else None, nums=e[2])
+        rules.append(dict(name=c["name"], nums=list(c["nums"]), w=c["w"], streak=st, hit=sum(bool(e[1]) for e in done[-10:]), tot=len(done[-10:]),
+                          exp=round(len(done[-10:]) * (1 - (1 - p1) ** c["w"]), 1), seq=[int(bool(e[1])) for e in done[-10:]],
+                          open=[dict(dt=D[e[0]][0].isoformat(), left=c["w"] - (n - 1 - e[0]), end=add_draws(g, D[-1][0], c["w"] - (n - 1 - e[0])).isoformat())
+                                for e in ev if not e[3]],
+                          last=[item(e) for e in done[::-1][:6]], wait="等 %02d 開在第%d顆" % (c["x"], c["p"])))
+        for e in done:                      # 正式紀錄：加入之後才開的期數才算；加入前已過的期數不算進隨機機率
+            left = sum(D[j][0].isoformat() >= c["since"] for j in range(e[0] + 1, min(n, e[0] + c["w"] + 1)))
+            end = D[e[0] + (e[1] or c["w"])][0].isoformat()
+            if end >= c["since"]:
+                ok, tot, ex = ok + bool(e[1]), tot + 1, ex + 1 - (1 - p1) ** left
+                rows.append(dict(item(e), end=end, name=c["name"]))
+    rules.sort(key=lambda r: (not r["open"], -r["streak"]))
+    rows.sort(key=lambda r: r["end"], reverse=True)
+    return dict(rules=rules, ok=ok, tot=tot, exp=round(ex, 1), rows=rows)
+
+
 def gname(x, gp):
     return "%02d 每期連開" % x if gp == 1 else "%02d 每%d期" % (x, gp)
 
@@ -635,6 +681,14 @@ def replay(g, D, span):
                 due_hit.append("%s看%s" % (c["short"], see(s)))
             elif s:
                 broke.append("%s看%s（到期沒開）" % (c["short"], see(s)))
+        for c in WIN[g]:
+            for j in range(i - c["w"], i):
+                if D[j][2][c["p"]-1] == c["x"]:
+                    k, h, end = win_at(g, D[:i+1], c, j)
+                    if end and k == i - j:
+                        due_hit.append("%s（中%s）" % (c["name"], ff(h)))
+                    elif end and not k and j + c["w"] == i:
+                        broke.append("%s（都沒開）" % c["name"])
         for c in AVOID[g]:
             w = cond_hist(g, D, c, i + 1, 40)
             if w and w[-1][0] == i and w[-1][2]:
@@ -681,7 +735,7 @@ def scan(g):
     due = due_at(g, D, n, PIN_PAIR[g], COND[g])
     due_nums = [dict(num=x, why=w) for x, _, w in due]
     top = [dict(num=x, v=v) for x, v in votes_at(g, D, n, active | set(PIN[g]), due)]
-    return dict(last=log[-1]["dt"], last_n=log[-1]["n"], next=nd.isoformat(), rules=rules, gaps=gaps, pairs=pairs, conds=cond_list(g, D), avoid=avoid_data(g, D),
+    return dict(last=log[-1]["dt"], last_n=log[-1]["n"], next=nd.isoformat(), rules=rules, gaps=gaps, pairs=pairs, conds=cond_list(g, D), avoid=avoid_data(g, D), wins=win_data(g, D),
                 due=due_nums, top=top, log=log[::-1], track=track(g, D), toptrack=top_track(g, D))
 
 
@@ -713,7 +767,8 @@ def due_text(S):
     grp = {}                    # 理由相同的號碼併在一起（條件尾數一次 3～5 顆）
     for x, w in sorted(by.items()):
         grp.setdefault("／".join(w), []).append(x)
-    return "、".join("%s（%s）" % (ff(xs), w) for w, xs in grp.items())
+    return "、".join(["%s（%s）" % (ff(xs), w) for w, xs in grp.items()] +
+                    ["%s（%s，剩%d期）" % (ff(r["nums"]), r["name"], o["left"]) for r in S["wins"]["rules"] for o in r["open"]])
 
 
 def result_text(g, e):
@@ -763,7 +818,7 @@ def notify(now=None, send=desktop):
         lead = datetime(nd.year, nd.month, nd.day, 10, tzinfo=TW) if g != "f5" else \
             datetime(nd.year, nd.month, nd.day, 10, tzinfo=TW) - timedelta(hours=12)
         close = datetime(nd.year, nd.month, nd.day, *CLOSE[g], tzinfo=TW)
-        if S["due"] and lead <= now < close and st.get("due_" + g) != S["next"]:
+        if due_text(S) and lead <= now < close and st.get("due_" + g) != S["next"]:
             t = "%s %s 到期：%s" % (NAMES[g], md(S["next"]), due_text(S))
             send("⏰ 規律牌到期", t)
             q.append(dict(t=t, exp=close.isoformat()))
@@ -810,6 +865,11 @@ def show():
         for r in S["avoid"]["rules"]:
             print("  不出 %s 近%d次沒開%d（隨機%.1f）連%d → %s" % (r["name"], r["tot"], r["hit"], r["exp"], r["streak"],
                                                        "尾%d" % r["tail"] if r["tail"] is not None else r["wait"]))
+        for r in S["wins"]["rules"]:
+            print("  幾期內 %s 近%d次中%d（隨機%.1f）連%d → %s" % (r["name"], r["tot"], r["hit"], r["exp"], r["streak"],
+                  "、".join("%s 觸發，剩%d期（到 %s）" % (o["dt"], o["left"], o["end"]) for o in r["open"]) or r["wait"]))
+        if S["wins"]["rules"]:
+            print("幾期內開追蹤：%d 次準 %d 次（隨機約 %s）" % (S["wins"]["tot"], S["wins"]["ok"], S["wins"]["exp"]))
         print("不出尾數追蹤：%d 次準 %d 次（隨機約 %s）" % (S["avoid"]["tot"], S["avoid"]["ok"], S["avoid"]["exp"]))
         print("重疊：", " ".join("%02d(%d)" % (t["num"], t["v"]) for t in S["top"]))
         for e in S["log"][:5]:
