@@ -195,13 +195,26 @@ def sync_order(D):
     return True
 
 
-def cond_osum(a, p, total, b):
-    """禮拜 a 落球第 p 顆，total 減它 ⇒ 同一輪禮拜 b 開這一顆（獨支）；超出 1～39 不算"""
+def one_num(v, total, add):
+    """獨支：total 有值＝total 減它，否則＝它加 add；超出 1～39 不算"""
+    return {total - v if total else v + add} & set(range(1, 40))
+
+
+def cond_olag(k, p, total, add):
+    """k 期前落球第 p 顆算出的獨支"""
+    def f(D, i, dt):
+        v = order().get(D[i-k][0].isoformat())
+        return one_num(v[p-1], total, add) if v else set()
+    return f
+
+
+def cond_osum(a, p, total, b, add=0):
+    """禮拜 a 落球第 p 顆算出的獨支 ⇒ 同一輪禮拜 b 開"""
     def f(D, i, dt):
         if dt.weekday() != b:
             return set()
         v = order().get((dt - timedelta(days=(b - a) % 7 or 7)).isoformat())
-        return {total - v[p-1]} & set(range(1, 40)) if v else set()
+        return one_num(v[p-1], total, add) if v else set()
     return f
 
 
@@ -219,9 +232,21 @@ def cpos(g, p, x, q, since):
                 wait="等 %02d 開在第%d顆" % (x, p), since=since, f=cond_pos(g, p, x, q))
 
 
-def cosum(a, p, total, b, since):
-    return dict(name="禮拜%s落球第%d顆，%d減它 → %s禮拜%s開這顆（獨支）" % (WEEK[a], p, total, "下" if b <= a else "", WEEK[b]),
-                short="禮拜%s落球第%d顆合%d" % (WEEK[a], p, total), wait="等禮拜%s開獎" % WEEK[a], since=since, f=cond_osum(a, p, total, b))
+def otxt(total, add):
+    """(規律名稱用, 簡稱用)"""
+    return ("，%d減它" % total, "合%d" % total) if total else (("加%d" % add,) * 2 if add > 0 else ("減%d" % -add,) * 2)
+
+
+def cosum(a, p, total, b, since, add=0):
+    t = otxt(total, add)
+    return dict(name="禮拜%s落球第%d顆%s → %s禮拜%s開這顆（獨支）" % (WEEK[a], p, t[0], "下" if b <= a else "", WEEK[b]),
+                short="禮拜%s落球第%d顆%s" % (WEEK[a], p, t[1]), wait="等禮拜%s開獎" % WEEK[a], since=since, f=cond_osum(a, p, total, b, add))
+
+
+def colag(k, p, total, since, add=0):
+    t = otxt(total, add)
+    return dict(name="落球第%d顆%s → 第%d期後開這顆（獨支）" % (p, t[0], k), short="%d期前落球第%d顆%s" % (k, p, t[1]),
+                wait="這期算出來超出 1～39，不看", lag=True, since=since, f=cond_olag(k, p, total, add))
 
 
 def see(s):
@@ -232,7 +257,9 @@ def see(s):
 COND = {
     "539": [cweek("539", 3, 4, 0, "2026-12-27"), cweek("539", 3, 5, 0, "2026-12-27"), cweek("539", 3, 1, 0, "2026-12-27"),
             cweek("539", 2, 5, 5, "2026-12-27"), cpos("539", 3, 21, 1, "2026-12-27"), cpos("539", 5, 34, 1, "2026-12-27"),
-            cosum(2, 2, 41, 5, "2026-12-27")],
+            cosum(2, 2, 41, 5, "2026-12-27"), cosum(2, 3, 34, 1, "2026-12-27"), cosum(4, 1, 0, 2, "2026-12-27", add=-4),
+            cosum(4, 4, 45, 4, "2026-12-27"), colag(10, 2, 44, "2026-12-27"), colag(8, 1, 0, "2026-12-27", add=-2),
+            colag(11, 1, 46, "2026-12-27")],
     "m6": [cweek("m6", 5, 4, 5, "2026-12-27"), cweek("m6", 1, 2, 5, "2026-12-27"), cpos("m6", 6, 43, 5, "2026-12-27")],
     "f5": [
         dict(name="22 開在第3顆 → 下一期開第5顆的尾數", short="22在第3顆", wait="等 22 開在第3顆",
@@ -297,6 +324,8 @@ def cond_next(g, D, c):
         s = c["f"](D, len(D), d)
         if s:
             return d.isoformat(), s
+        if c.get("lag"):
+            break                   # 隔 k 期型每期來源不同，只能算下一期
     return None, set()
 
 
