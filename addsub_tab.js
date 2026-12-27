@@ -58,6 +58,9 @@
       .sort((a, b) => a.p - b.p);
     let t = R[R.length - 1].t + DAY;
     while (!C.days.includes(wd(t))) t += DAY;
+    // 六合禮拜六沒開、到了禮拜日（或禮拜一資料還沒進來）⇒ 順延到禮拜日（台灣日期）
+    const late = Math.floor((Date.now() + 8 * 36e5) / DAY) - t / DAY;
+    if (game === 'm6' && wd(t) === 6 && late >= 1 && late <= 2) t += DAY;
     R.next = t;
   }
   const L = () => R.length;                       // 索引 L()＝還沒開的下一期

@@ -139,13 +139,19 @@ def cond_pos(g, p, x, q):
     return lambda D, i, dt: tail_nums(g, D[i-1][2][q-1]) if D[i-1][2][p-1] == x else set()
 
 
+def slot(g, d):
+    """六合禮拜日開＝禮拜六那期順延（2023 年以來 31 次，那幾週禮拜六都沒開），禮拜幾的規律一律當禮拜六"""
+    return d - timedelta(days=1) if g == "m6" and d.weekday() == 6 else d
+
+
 def cond_week(g, a, p, b):
     """禮拜 a 第 p 顆的尾數 ⇒ 同一輪禮拜 b 再開（a、b 為台灣日期，0＝禮拜一）"""
     def f(D, i, dt):
+        dt = slot(g, dt)
         if dt.weekday() != b:
             return set()
         src = dt - timedelta(days=(b - a) % 7 or 7)
-        r = next((D[j] for j in range(i - 1, max(-1, i - 9), -1) if D[j][0] == src), None)
+        r = next((D[j] for j in range(i - 1, max(-1, i - 9), -1) if slot(g, D[j][0]) == src), None)
         return tail_nums(g, r[2][p-1]) if r else set()
     return f
 
@@ -405,6 +411,9 @@ def load(g):
 def next_date(g, d):
     d += timedelta(days=1)
     while d.weekday() not in DAYS[g]:
+        d += timedelta(days=1)
+    # 六合禮拜六沒開、到了禮拜日（或禮拜一資料還沒進來）⇒ 順延到禮拜日
+    if g == "m6" and d.weekday() == 5 and 1 <= (datetime.now(TW).date() - d).days <= 2:
         d += timedelta(days=1)
     return d
 
