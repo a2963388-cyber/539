@@ -150,6 +150,61 @@ def cond_week(g, a, p, b):
     return f
 
 
+# ── 539 落球順序（開出先後，不是由小到大）：{開獎日: [5 顆]}，來源＝台彩官方 API drawNumberAppear，2007 年起 ──
+ORDER_FILE = os.path.join(HOME, "order_539.json")
+ORDER_API = "https://api.taiwanlottery.com/TLCAPIWEB/Lottery/Daily539Result"
+_order = None
+
+
+def order():
+    global _order
+    if _order is None:
+        try:
+            _order = json.load(open(ORDER_FILE, encoding="utf-8"))
+        except (OSError, ValueError):
+            _order = {}
+    return _order
+
+
+def sync_order(D):
+    """補上還沒有落球順序的期數；號碼跟開獎紀錄對不上就不收。雲端連不到官方 API（403）時略過，等 Mac 補"""
+    od = order()
+    miss = {d[0].isoformat(): d[1] for d in D[-60:] if d[0].isoformat() not in od}
+    if not miss:
+        return False
+    got = {}
+    try:
+        import requests
+        for ym in sorted({k[:7] for k in miss}):
+            r = requests.get("%s?period&month=%s&pageNum=1&pageSize=50" % (ORDER_API, ym), headers={"User-Agent": "Mozilla/5.0"}, timeout=20)
+            r.raise_for_status()
+            for it in (r.json().get("content") or {}).get("daily539Res") or []:
+                k, a = it["lotteryDate"][:10], it.get("drawNumberAppear") or []
+                if k in miss and len(a) == 5 and set(a) == set(miss[k]):
+                    got[k] = a
+    except Exception as e:  # noqa: BLE001  抓不到不影響其他規律
+        print("⚠️ 落球順序這次抓不到：", str(e)[:120])
+    if not got:
+        return False
+    od.update(got)
+    tmp = ORDER_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        fh.write("{\n" + ",\n".join('"%s":%s' % (k, json.dumps(od[k], separators=(",", ":"))) for k in sorted(od)) + "\n}\n")
+    os.replace(tmp, ORDER_FILE)
+    print("落球順序：補上 %d 期" % len(got))
+    return True
+
+
+def cond_osum(a, p, total, b):
+    """禮拜 a 落球第 p 顆，total 減它 ⇒ 同一輪禮拜 b 開這一顆（獨支）；超出 1～39 不算"""
+    def f(D, i, dt):
+        if dt.weekday() != b:
+            return set()
+        v = order().get((dt - timedelta(days=(b - a) % 7 or 7)).isoformat())
+        return {total - v[p-1]} & set(range(1, 40)) if v else set()
+    return f
+
+
 # since＝開始追蹤日：中獎追蹤只從這天起算，不回頭算進挑選前的期數
 WEEK = "一二三四五六日"
 
@@ -164,9 +219,20 @@ def cpos(g, p, x, q, since):
                 wait="等 %02d 開在第%d顆" % (x, p), since=since, f=cond_pos(g, p, x, q))
 
 
+def cosum(a, p, total, b, since):
+    return dict(name="禮拜%s落球第%d顆，%d減它 → %s禮拜%s開這顆（獨支）" % (WEEK[a], p, total, "下" if b <= a else "", WEEK[b]),
+                short="禮拜%s落球第%d顆合%d" % (WEEK[a], p, total), wait="等禮拜%s開獎" % WEEK[a], since=since, f=cond_osum(a, p, total, b))
+
+
+def see(s):
+    """條件規律這次看什麼：獨支寫號碼，其餘寫尾數"""
+    return "%02d" % min(s) if len(s) == 1 else "尾%d" % (min(s) % 10)
+
+
 COND = {
     "539": [cweek("539", 3, 4, 0, "2026-12-27"), cweek("539", 3, 5, 0, "2026-12-27"), cweek("539", 3, 1, 0, "2026-12-27"),
-            cweek("539", 2, 5, 5, "2026-12-27"), cpos("539", 3, 21, 1, "2026-12-27"), cpos("539", 5, 34, 1, "2026-12-27")],
+            cweek("539", 2, 5, 5, "2026-12-27"), cpos("539", 3, 21, 1, "2026-12-27"), cpos("539", 5, 34, 1, "2026-12-27"),
+            cosum(2, 2, 41, 5, "2026-12-27")],
     "m6": [cweek("m6", 5, 4, 5, "2026-12-27"), cweek("m6", 1, 2, 5, "2026-12-27"), cpos("m6", 6, 43, 5, "2026-12-27")],
     "f5": [
         dict(name="22 開在第3顆 → 下一期開第5顆的尾數", short="22在第3顆", wait="等 22 開在第3顆",
@@ -223,6 +289,17 @@ def cond_hist(g, D, c, end, want=10):
     return out[::-1]
 
 
+def cond_next(g, D, c):
+    """下一次到期：(日期, 候選號碼)。來源那期已開、目標日還沒到時，提前算出來"""
+    d = D[-1][0]
+    for _ in range(7):
+        d = next_date(g, d)
+        s = c["f"](D, len(D), d)
+        if s:
+            return d.isoformat(), s
+    return None, set()
+
+
 def cond_list(g, D):
     n, out = len(D), []
     for c in COND[g]:
@@ -231,10 +308,10 @@ def cond_list(g, D):
         while st < len(w) and w[-1 - st][2]:
             st += 1
         w = w[-10:]
-        s = c["f"](D, n, draw_date(g, D, n))
+        due, s = cond_next(g, D, c)
         out.append(dict(name=c["name"], wait=c["wait"], hit=sum(h for _, _, h in w), tot=len(w), streak=st,
                         exp=round(sum(p_any(len(k), BIG[g], DRAWN[g]) for _, k, _ in w), 1), seq=[int(h) for _, _, h in w],
-                        nums=sorted(s), due=draw_date(g, D, n).isoformat() if s else None,
+                        nums=sorted(s), due=due,
                         last=[dict(dt=D[i][0].isoformat(), nums=sorted(k), ok=sorted(k & D[i][1])) for i, k, _ in w[::-1][:5]]))
     return out
 
@@ -358,7 +435,10 @@ def due_at(g, D, i, pins, conds=()):
     out = [(x, "gap", "每期連開" if gp == 1 else "每%d期開一次" % gp)
            for x, (gp, _, due) in sorted(gap_rules(D, i, BIG[g]).items()) if due == i]
     out += [(y, "pair", "%02d後第%d期" % (x, k)) for (x, k, y) in sorted(pair_rules(D, i, pins)) if x in D[i - k][1]]
-    return out + [(x, "cond", "%s，看尾%d" % (c["short"], x % 10)) for c in conds for x in sorted(c["f"](D, i, draw_date(g, D, i)))]
+    for c in conds:
+        s = c["f"](D, i, draw_date(g, D, i))
+        out += [(x, "cond", "%s，看%s" % (c["short"], see(s))) for x in sorted(s)]
+    return out
 
 
 def track(g, D):
@@ -453,9 +533,9 @@ def replay(g, D, span):
         for c in COND[g]:
             s = c["f"](D, i, D[i][0])
             if s and s & D[i][1]:
-                due_hit.append("%s尾%d" % (c["short"], min(s) % 10))
+                due_hit.append("%s看%s" % (c["short"], see(s)))
             elif s:
-                broke.append("%s尾%d（到期沒開）" % (c["short"], min(s) % 10))
+                broke.append("%s看%s（到期沒開）" % (c["short"], see(s)))
         for c in AVOID[g]:
             w = cond_hist(g, D, c, i + 1, 40)
             if w and w[-1][0] == i and w[-1][2]:
@@ -513,6 +593,7 @@ def scan(g):
 
 def build():
     """產生 data_rules.js；回傳有沒有變動。由 coincidence_scan.py 呼叫（雲端與 Mac 都會跑）"""
+    synced = sync_order(load("539"))
     data = dict(games={g: scan(g) for g in GAMES})
     js = ("// 近期規律資料，由 rule_watch.py 產生，請勿手改\n"
           "// 描述近期走勢，不是預測，不構成任何選號建議\n"
@@ -520,7 +601,7 @@ def build():
     old = open(OUT, encoding="utf-8").read() if os.path.exists(OUT) else ""
     if old == js:
         print("規律追蹤：沒有變動")
-        return False
+        return synced
     open(OUT, "w", encoding="utf-8").write(js)
     print("規律追蹤：已更新 data_rules.js")
     return True

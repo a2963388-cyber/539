@@ -320,7 +320,7 @@ def main():
     if "--no-push" in sys.argv:
         return
     try:
-        subprocess.run(["git", "add", "data_coinc.js", "data_weekly.js", "data_rules.js"], cwd=HOME, check=True)
+        subprocess.run(["git", "add", "data_coinc.js", "data_weekly.js", "data_rules.js", "order_539.json"], cwd=HOME, check=True)
         subprocess.run(["git", "commit", "-m", "巧合雷達更新 " + out["generated"]], cwd=HOME, check=True, capture_output=True)
         subprocess.run(["git", "push"], cwd=HOME, check=True, capture_output=True)
         print("巧合雷達：已推上線")
