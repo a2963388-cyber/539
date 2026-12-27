@@ -89,6 +89,30 @@
         ${r.due.length ? `<span class="ru-tag ${r.due.some(d => d.ok) ? '' : 'off'}">${r.due.length} 顆中 ${r.due.filter(d => d.ok).length} 顆</span>` : '<span class="ru-note">這期沒有到期號碼</span>'}</div>
         ${group(r.due).map(([w, v]) => `<div class="ru-head"><span>${v.map(o => balls([o.num], o.ok ? 'due' : '')).join('')}</span><span class="ru-note">${v.some(o => o.ok) ? '✓ 開 ' + v.filter(o => o.ok).map(o => f2(o.num)).join(' ') : '✗ 沒開'}｜${w}</span></div>`).join('')}</div>`;
     const next = group(G.due);
+    // 多條規律同時點到：按被點到的條數分開累計
+    const K = G.toptrack;
+    const vball = o => `<span class="ru-ball ${o.ok ? 'due' : ''}">${f2(o.num)}<small>×${o.v}</small></span>`;
+    const ktable = S => `<div style="overflow-x:auto"><table>
+        <thead><tr><th>被點到</th><th>顆數</th><th>開出</th><th>中獎率</th><th>隨機約</th></tr></thead>
+        <tbody>${line('<b>全部</b>', S.all)}${line('4 條以上', S.v4)}${line('3 條', S.v3)}${line('2 條', S.v2)}</tbody></table></div>
+      <div class="ru-note" style="margin-top:6px">${S.days} 期裡，<b>${S.win} 期至少中一顆</b>（${pct([S.win, S.days])}），隨機約 ${S.winexp} 期。</div>`;
+    const krow = r => `<div class="ru-row"><div class="ru-head"><b>${md(r.dt)}</b>
+        <span class="ru-note">開 ${r.n.map(f2).join(' ')}${r.e ? ' 特' + f2(r.e) : ''}</span>
+        ${r.t.length ? `<span class="ru-tag ${r.t.some(d => d.ok) ? '' : 'off'}">${r.t.length} 顆中 ${r.t.filter(d => d.ok).length} 顆</span>` : '<span class="ru-note">這期沒有</span>'}</div>
+        <div>${r.t.map(vball).join('')}</div></div>`;
+    const topCard = !K ? '' : `<div class="card" style="border-top:4px solid #16a34a">
+      <h3>🎯 多條規律同時點到 中獎率</h3>
+      <div class="ru-note">同一顆號碼被 2 條以上規律點到。×3＝3 條點到，綠色＝有開出。</div>
+      <div style="margin-top:8px"><b>⏳ ${md(G.next)} 等開獎</b></div>
+      <div>${G.top.map(vball).join('') || '<span class="ru-note">這期沒有。</span>'}</div>
+      <h3 style="margin-top:14px">正式紀錄（${md(T.start)} 起）</h3>
+      ${K.live.days ? ktable(K.live) : '<div class="ru-note">還沒有開獎結果，開獎後自動結算。</div>'}
+      ${K.rows.slice(0, 20).map(krow).join('')}
+      ${K.rows.length > 20 ? `<details><summary class="ru-note" style="cursor:pointer">更早的 ${K.rows.length - 20} 期</summary>${K.rows.slice(20).map(krow).join('')}</details>` : ''}
+      <h3 style="margin-top:14px">回推參考（${md(T.start)} 之前 ${K.back.draws} 期）</h3>
+      ${ktable(K.back)}
+      <div class="ru-note" style="margin-top:8px">回推只算系統自動判定的規律，不含人工保留的。${game === 'm6' ? '六合彩含特別號。' : ''}僅供參考，不構成任何選號建議。</div>
+    </div>`;
     return `<style>${CSS}</style><div class="card" style="border-top:4px solid #2563eb">
       <h3>📐 規律到期號碼中獎率</h3>
       <div><b>⏳ ${md(G.next)} 等開獎</b></div>
@@ -106,7 +130,7 @@
         ${G.avoid.rows.slice(0, 20).map(r => `<div class="ru-row"><div class="ru-head"><b>${md(r.dt)}</b><span class="ru-note">開 ${r.n.map(f2).join(' ')}${r.e ? ' 特' + f2(r.e) : ''}</span></div>
           <div class="ru-note">${r.t.map(x => `尾 ${x.t} ${x.ok ? '✓ 沒開' : '✗ 有開'}`).join('｜')}</div></div>`).join('')}` : ''}
       <div class="ru-note" style="margin-top:8px">同一期同一顆被兩條規律點到只算一顆，分類各算一次。${game === 'm6' ? '六合彩含特別號。' : ''}回推只算當時系統自動判定的規律，不含後來人工保留的帶號（那些是看過結果才挑的，算進去會虛高）。僅供參考，不構成任何選號建議。</div>
-    </div>`;
+    </div>${topCard}`;
   };
 
   // 網址帶 #rules、#track 直接開規律／中獎追蹤分頁

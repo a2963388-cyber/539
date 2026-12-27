@@ -504,6 +504,67 @@ def track(g, D):
                 rows=live[::-1], brows=[r for r in back if r["due"]][::-1][:20])
 
 
+def votes_at(g, D, i, keys, due):
+    """第 i 期各號碼被幾條規律點到（組合型＋到期號碼），只留兩條以上：[(號碼, 條數)]，多的在前"""
+    v = {}
+    for key in keys:
+        for x in ALL_RULES[g][key][1](D, i):
+            v[x] = v.get(x, 0) + 1
+    for x, _, _ in due:
+        v[x] = v.get(x, 0) + 1
+    return sorted(((x, c) for x, c in v.items() if c >= 2), key=lambda t: (-t[1], t[0]))
+
+
+def top_track(g, D):
+    """「多條規律同時點到」的中獎追蹤，按條數分 2／3／4 以上。
+    每期清單照當時網頁的算法重建（從該期往前 LOG＋WARM 期開始重播），所以跟開獎前顯示的一樣"""
+    n, M, K = len(D), BIG[g], DRAWN[g]
+    first = next((i for i in range(n) if D[i][0].isoformat() >= TRACK_START), n)
+    a = max(200, first - TRACK_BACK)
+    P = {}                      # 規律 → {期: 近 10 期命中數的隨機機率}
+    for key, (_, f) in ALL_RULES[g].items():
+        h = {}
+        for i in range(a - LOG - WARM - 9, n):
+            c = f(D, i)
+            h[i] = (bool(c & D[i][1]), p_any(len(c), M, K))
+        P[key] = {i: tail_p([h[j][1] for j in range(i - 9, i + 1)], sum(h[j][0] for j in range(i - 9, i + 1)))
+                  for i in range(a - LOG - WARM, n)}
+
+    def active_at(i):
+        out = set()
+        for key, p in P.items():
+            on = False
+            for j in range(i - LOG - WARM, i):
+                on = p[j] <= P_OUT if on else p[j] <= P_IN
+            if on:
+                out.add(key)
+        return out
+
+    def rows(lo, hi, pinned):
+        out = []
+        for i in range(lo, hi):
+            dt = D[i][0].isoformat()
+            pins = [k for k in PIN_PAIR[g] if PIN_SINCE.get((g, k), TRACK_START) <= dt] if pinned else []
+            conds = [c for c in COND[g] if c["since"] <= dt] if pinned else []
+            keys = active_at(i) | (set(PIN[g]) if pinned else set())
+            t = votes_at(g, D, i, keys, due_at(g, D, i, pins, conds))
+            out.append(dict(dt=dt, n=D[i][2], e=next(iter(D[i][1] - set(D[i][2])), None),
+                            t=[dict(num=x, v=c, ok=int(x in D[i][1])) for x, c in t]))
+        return out
+
+    def summ(R):
+        def c(lo, hi):
+            v = [d["ok"] for r in R for d in r["t"] if lo <= d["v"] <= hi]
+            return [sum(v), len(v)]
+        q = [r for r in R if r["t"]]
+        return dict(days=len(q), win=sum(any(d["ok"] for d in r["t"]) for r in q),
+                    winexp=round(sum(p_any(len(r["t"]), M, K) for r in q), 1),
+                    all=c(2, 99), v2=c(2, 2), v3=c(3, 3), v4=c(4, 99))
+
+    live, back = rows(first, n, True), rows(a, first, False)
+    return dict(live=summ(live), back=dict(summ(back), draws=len(back)), rows=live[::-1])
+
+
 def replay(g, D, span):
     """重播最近 span 期。回傳 (目前成立的組合規律集合, 每期事件, 各規律命中表)"""
     n, M, RULES = len(D), BIG[g], ALL_RULES[g]
@@ -608,16 +669,11 @@ def scan(g):
         pairs.append(dict(x=x, k=k, y=y, hit=v, tot=t, pin=(x, k, y) in PIN_PAIR[g],
                           due=add_draws(g, D[-1][0], nxt - n + 1).isoformat() if last is not None else None))
     pairs.sort(key=lambda r: (r["due"] or "9", -r["hit"] / max(1, r["tot"])))
-    votes = {}
-    for r in rules:
-        for x in r["nums"]:
-            votes[x] = votes.get(x, 0) + 1
-    due_nums = [dict(num=x, why=w) for x, _, w in due_at(g, D, n, PIN_PAIR[g], COND[g])]
-    for d in due_nums:
-        votes[d["num"]] = votes.get(d["num"], 0) + 1
-    top = sorted(({"num": x, "v": v} for x, v in votes.items() if v >= 2), key=lambda r: (-r["v"], r["num"]))
+    due = due_at(g, D, n, PIN_PAIR[g], COND[g])
+    due_nums = [dict(num=x, why=w) for x, _, w in due]
+    top = [dict(num=x, v=v) for x, v in votes_at(g, D, n, active | set(PIN[g]), due)]
     return dict(last=log[-1]["dt"], last_n=log[-1]["n"], next=nd.isoformat(), rules=rules, gaps=gaps, pairs=pairs, conds=cond_list(g, D), avoid=avoid_data(g, D),
-                due=due_nums, top=top, log=log[::-1], track=track(g, D))
+                due=due_nums, top=top, log=log[::-1], track=track(g, D), toptrack=top_track(g, D))
 
 
 def build():
@@ -727,6 +783,12 @@ def show():
                 t, v["days"], v["win"], v["all"][1], v["all"][0], S["track"]["rnd"], v["gap"], v["pair"], v["cond"]))
         for r in S["track"]["rows"][:3]:
             print("  ", r["dt"], "開", ff(r["n"]), "｜到期", " ".join("%02d%s" % (d["num"], "✓" if d["ok"] else "✗") for d in r["due"]) or "無")
+        for t, k in (("正式", "live"), ("回推", "back")):
+            v = S["toptrack"][k]
+            print("多條點到追蹤（%s）：%d 期 %d 顆中 %d 顆；×2 %s ×3 %s ×4以上 %s；%d 期至少中一顆（隨機約 %s）" % (
+                t, v["days"], v["all"][1], v["all"][0], v["v2"], v["v3"], v["v4"], v["win"], v["winexp"]))
+        for r in S["toptrack"]["rows"][:3]:
+            print("  ", r["dt"], "開", ff(r["n"]), "｜多條點到", " ".join("%02d×%d%s" % (d["num"], d["v"], "✓" if d["ok"] else "") for d in r["t"]) or "無")
         for r in S["rules"]:
             print("  %s 近10期%d（隨機%.1f）連%d %s → %s" % ("📌" if r["pin"] else "🆕", r["hit"], r["exp"], r["streak"], r["name"], ff(r["nums"])))
         for r in S["gaps"]:
