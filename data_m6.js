@@ -154,7 +154,7 @@ function buildAnnual(records) {
   if (!T) return null;
   const firstP = records[T-1].p, lastP = records[0].p;
   const freq = new Array(50).fill(0);
-  const zoneCnt = {1:0,2:0,3:0,4:0};
+  const zoneCnt = {1:0,2:0,3:0,4:0,5:0,6:0};   // 六區（2026-12-27），分法在 marksix.html 的 Z()
   const tailCnt = new Array(10).fill(0);
   let consecCount = 0, sumTotal = 0;
   const patCnt = {};
@@ -163,11 +163,11 @@ function buildAnnual(records) {
     const s = [...r.n].sort((a,b)=>a-b);
     for (let i=0;i<s.length-1;i++) if(s[i+1]===s[i]+1){consecCount++;break;}
     sumTotal += r.n.reduce((a,b)=>a+b,0);
-    const zp=[0,0,0,0]; r.n.forEach(n=>zp[Z(n)-1]++);
+    const zp=[0,0,0,0,0,0]; r.n.forEach(n=>zp[Z(n)-1]++);
     const pat=zp.join('-'); patCnt[pat]=(patCnt[pat]||0)+1;
   });
   const totalBalls=T*6;
-  const zonePct={};[1,2,3,4].forEach(z=>{ zonePct[z]=+((zoneCnt[z]/totalBalls*100).toFixed(1)); });
+  const zonePct={};[1,2,3,4,5,6].forEach(z=>{ zonePct[z]=+((zoneCnt[z]/totalBalls*100).toFixed(1)); });
   const tailBias={};
   for(let t=0;t<=9;t++){const exp=t===0?T*6*4/49:T*6*5/49;tailBias[t]=+((tailCnt[t]/exp-1)*100).toFixed(1);}
   const consecRate=+((consecCount/T*100).toFixed(1));

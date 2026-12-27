@@ -24,6 +24,8 @@
   --z2: #16a34a; --z2-bg: #dcfce7;
   --z3: #ea580c; --z3-bg: #ffedd5;
   --z4: #dc2626; --z4-bg: #fee2e2;
+  --z5: #9333ea; --z5-bg: #f3e8ff;
+  --z6: #854d0e; --z6-bg: #fde047;
   --od: #9333ea; --od-bg: #f3e8ff;
   --warn: #d97706; --warn-bg: #fef3c7;
 }
@@ -71,6 +73,8 @@ input[type=number]:focus { border-color: var(--primary); }
 .z2 { background: var(--z2-bg); color: var(--z2); }
 .z3 { background: var(--z3-bg); color: var(--z3); }
 .z4 { background: var(--z4-bg); color: var(--z4); }
+.z5 { background: var(--z5-bg); color: var(--z5); }
+.z6 { background: var(--z6-bg); color: var(--z6); }
 .zx { background: #f1f5f9; color: #94a3b8; }
 
 /* Tags */
@@ -105,6 +109,7 @@ tr:last-child td { border-bottom: none; }
 
 /* Stats */
 .zone-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 8px; }
+.zone-grid.zg6 { grid-template-columns: repeat(3,1fr) !important; }
 .zone-box { border-radius: 8px; padding: 10px 8px; text-align: center; }
 .zone-box .val { font-size: 1.4rem; font-weight: 700; }
 .zone-box .lbl { font-size: .7rem; color: var(--muted); margin-top: 2px; }
@@ -207,10 +212,13 @@ input, select, textarea { font-size: 16px !important; }  /* iOS 聚焦自動放�
 <script src="addsub_tab.js?v=20261227b"></script>
 <script>
 // ── CONSTANTS ──────────────────────────────────────────────
-const Z = n => n<=12?1:n<=24?2:n<=36?3:4;
-const ZN = ['','一區 01-12','二區 13-24','三區 25-36','四區 37-49'];
-const ZL = ['','一區','二區','三區','四區'];
-const ZC = ['','z1','z2','z3','z4'];
+// 2026-12-27 鈞洋指定六區：01～09、11～19、21～29、31～39、41～49，整十（10 20 30 40）自成一區
+const Z = n => n%10===0?6:Math.floor(n/10)+1;
+const ZS = [1,2,3,4,5,6];
+const ZSIZE = [0,9,9,9,9,9,4];   // 各區顆數不同，比冷熱要除以顆數
+const ZN = ['','一區 01～09','二區 11～19','三區 21～29','四區 31～39','五區 41～49','六區 10 20 30 40'];
+const ZL = ['','一區','二區','三區','四區','五區','六區'];
+const ZC = ['','z1','z2','z3','z4','z5','z6'];
 const f2 = n => String(n).padStart(2,'0');
 
 
@@ -302,7 +310,7 @@ function reconstructLastReport() {
     const abBefore = dormancyBefore(0, n);
     return {n, abBefore, ratio: abBefore==null ? null : +(abBefore / avgGap(n)).toFixed(2)};
   });
-  const zd = {1:0,2:0,3:0,4:0};
+  const zd = {1:0,2:0,3:0,4:0,5:0,6:0};
   sorted.forEach(n => {zd[Z(n)]++;});
   const repeatNums = rec[1] ? sorted.filter(n => rec[1].n.includes(n)) : [];
   lastReport = {period:pv, nums:sorted, drawn, zoneDist:zd, repeatNums, idx:0};
@@ -367,7 +375,7 @@ const od   = n => st[n] ? +(st[n].ab / avgGap(n)).toFixed(2) : 0;
 function candidates() { return Array.from({length:49},(_,i)=>i+1); }
 
 function zoneCounts(sliceN=10) {
-  const c={1:0,2:0,3:0,4:0};
+  const c={1:0,2:0,3:0,4:0,5:0,6:0};
   rec.slice(0,sliceN).forEach(r=>r.n.forEach(n=>{c[Z(n)]++;}));
   return c;
 }
@@ -377,11 +385,12 @@ function hotCold(zc) {
     const pool = candidates().filter(n=>Z(n)===z);
     return pool.length ? Math.max(...pool.map(od)) : 0;
   };
-  const sorted = [1,2,3,4].sort((a,b)=>{
-    if (zc[b]!==zc[a]) return zc[b]-zc[a];
+  const sorted = [...ZS].sort((a,b)=>{
+    const ra = zc[a]/ZSIZE[a], rb = zc[b]/ZSIZE[b];
+    if (rb!==ra) return rb-ra;
     return maxODinZone(b)-maxODinZone(a);
   });
-  return {hot:sorted[0], cold:sorted[3]};
+  return {hot:sorted[0], cold:sorted[5]};
 }
 
 function tailCounts(n=10) {
@@ -579,7 +588,7 @@ function buildReportForIdx(idx) {
     const ratio = abBefore==null ? null : +(abBefore / avgGap(n)).toFixed(2);
     return {n, abBefore, ratio};
   });
-  const zd = {1:0,2:0,3:0,4:0};
+  const zd = {1:0,2:0,3:0,4:0,5:0,6:0};
   sorted.forEach(n => zd[Z(n)]++);
   const repeatNums = rec[idx+1] ? sorted.filter(n => rec[idx+1].n.includes(n)) : [];
   return {period: r.p, nums: sorted, drawn, zoneDist: zd, repeatNums, idx};
@@ -593,7 +602,7 @@ function renderReportHistory(el) {
   const filterByPeriod = q.length>=4 && !filterByNum;
 
   const allPeriods = rec.map((r,i) => {
-    const zd={1:0,2:0,3:0,4:0};
+    const zd={1:0,2:0,3:0,4:0,5:0,6:0};
     r.n.forEach(n=>zd[Z(n)]++);
     const details = r.n.map(n => {
       const d = dormancyBefore(i,n);
@@ -611,7 +620,7 @@ function renderReportHistory(el) {
     return true;
   });
 
-  const zoneColor = ['','#2563eb','#16a34a','#ea580c','#dc2626'];
+  const zoneColor = ['','#2563eb','#16a34a','#ea580c','#dc2626','#9333ea','#854d0e'];
 
   el.innerHTML += `
   <div class="card" style="padding:0">
@@ -632,10 +641,7 @@ function renderReportHistory(el) {
         <thead>
           <tr style="background:#f8fafc;font-size:.74rem">
             <th style="text-align:left;padding:7px 10px">期號</th>
-            <th style="padding:4px 6px;color:${zoneColor[1]}">一</th>
-            <th style="padding:4px 6px;color:${zoneColor[2]}">二</th>
-            <th style="padding:4px 6px;color:${zoneColor[3]}">三</th>
-            <th style="padding:4px 6px;color:${zoneColor[4]}">四</th>
+            ${ZS.map(z=>`<th style="padding:4px 3px;color:${zoneColor[z]}">${ZL[z][0]}</th>`).join('')}
             <th style="text-align:left;padding:7px 8px">開獎號碼</th>
             <th style="padding:4px 6px" title="💥＝有號碼沉寂 ≥2 倍平均間隔後開出；⚠️＝1～2 倍">特殊</th>
             <th style="padding:4px 6px"></th>
@@ -644,10 +650,10 @@ function renderReportHistory(el) {
         <tbody>
           ${periods.map(p=>{
             const did = 'rh-'+p.p;
-            const zRow = [1,2,3,4].map(z=>{
+            const zRow = ZS.map(z=>{
               const cnt=p.zd[z]||0;
               const bold=cnt>=3?'font-weight:700':'opacity:.6';
-              return `<td style="text-align:center;padding:4px 6px;color:${zoneColor[z]};${bold}">${cnt||'·'}</td>`;
+              return `<td style="text-align:center;padding:4px 3px;color:${zoneColor[z]};${bold}">${cnt||'·'}</td>`;
             }).join('');
             const flags = (p.superOD.length?'💥':'')+(p.overdue.length&&!p.superOD.length?'⚠️':'');
             return `<tr onclick="toggleRptDetail('${did}')" style="cursor:pointer;border-top:1px solid var(--border)">
@@ -662,7 +668,7 @@ function renderReportHistory(el) {
               <td style="text-align:center;padding:4px 6px"><button onclick="event.stopPropagation();showRptDetail(${p.i})" style="border:none;background:none;cursor:pointer;font-size:.95rem;padding:2px 5px" title="查看快報">📋</button></td>
             </tr>
             <tr id="${did}" style="display:none">
-              <td colspan="8" style="padding:8px 14px 10px;background:#f8fafc">
+              <td colspan="10" style="padding:8px 14px 10px;background:#f8fafc">
                 <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px">
                   ${p.details.map(x=>{
                     const clr=x.ratio>=2.0?'#9333ea':x.ratio>=1.0?'#d97706':'#64748b';
@@ -734,8 +740,8 @@ function renderHistReport(el) {
   </div>
   <div class="card">
     <h3>📊 本期區間分佈</h3>
-    <div class="zone-grid">
-      ${[1,2,3,4].map(z=>`<div class="zone-box" style="background:var(--z${z}-bg)">
+    <div class="zone-grid zg6">
+      ${ZS.map(z=>`<div class="zone-box" style="background:var(--z${z}-bg)">
         <div class="val" style="color:var(--z${z})">${zd[z]}</div>
         <div class="lbl">${ZL[z]}</div>
       </div>`).join('')}
@@ -862,8 +868,8 @@ function renderReport(el){
 
   <div class="card">
     <h3>📊 本期區間分佈</h3>
-    <div class="zone-grid">
-      ${[1,2,3,4].map(z=>`<div class="zone-box" style="background:var(--z${z}-bg)">
+    <div class="zone-grid zg6">
+      ${ZS.map(z=>`<div class="zone-box" style="background:var(--z${z}-bg)">
         <div class="val" style="color:var(--z${z})">${zd[z]}</div>
         <div class="lbl">${ZL[z]}</div>
       </div>`).join('')}
@@ -932,9 +938,9 @@ function renderReport(el){
 function observation(R,sOD){
   const lines=[];
   const zd=R.zoneDist;
-  const zero=[1,2,3,4].filter(z=>zd[z]===0);
+  const zero=ZS.filter(z=>zd[z]===0);
   if(zero.length) lines.push(`本期 ${zero.map(z=>ZL[z]).join('、')} 開出 0 碼。`);
-  const maxZ=[1,2,3,4].reduce((a,b)=>zd[a]>zd[b]?a:b);
+  const maxZ=ZS.reduce((a,b)=>zd[a]>zd[b]?a:b);
   if(zd[maxZ]>=3) lines.push(`${ZL[maxZ]} 本期開出 ${zd[maxZ]} 碼。`);
   if(sOD.length) lines.push(`沉寂較久：${sOD.slice(0,3).map(n=>`${f2(n)}（×${od(n)}倍）`).join('、')} 目前已超過 2 倍平均間隔（僅描述，每期獨立）。`);
   if(!lines.length) lines.push('本期沒有特別需要標註的開獎型態。');
@@ -984,7 +990,7 @@ function renderPick(el){
     <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
       <span>最多：<span class="tag tag-gray">${ZN[hot]} ${zc[hot]}次</span></span>
       <span>最少：<span class="tag tag-gray">${ZN[cold]} ${zc[cold]}次</span></span>
-      <span style="font-size:.72rem;color:var(--muted)">（僅描述近 10 期）</span>
+      <span style="font-size:.72rem;color:var(--muted)">（僅描述近 10 期；六區只有 4 顆，已按顆數換算再比）</span>
     </div>
   </div>
 `;
@@ -1067,34 +1073,35 @@ function renderAnnual(el){
   </div>
 
   <div class="card">
-    <h3>📐 四區分佈 vs 理論值</h3>
-    <div class="zone-grid">
-      ${[1,2,3,4].map(z=>{
-        const theory=z===4?+(13/49*100).toFixed(1):+(12/49*100).toFixed(1);
+    <h3>📐 六區分佈 vs 理論值</h3>
+    <div class="zone-grid zg6">
+      ${ZS.map(z=>{
+        const theory=+(ZSIZE[z]/49*100).toFixed(1);
         const actual=A.zonePct[z];
         const diff=(actual-theory).toFixed(1);
         const hot=actual>theory+1, cold=actual<theory-1;
         return `<div class="zone-box" style="background:var(--z${z}-bg)">
           <div class="val" style="color:var(--z${z})">${actual}%</div>
           <div class="lbl">
-            ${['','一區01-12','二區13-24','三區25-36','四區37-49'][z]}<br>
+            ${ZN[z]}<br>
             <span style="font-size:.68rem;color:${hot?'#dc2626':cold?'#2563eb':'var(--muted)'}">理論${theory}% (${diff>=0?'+':''}${diff}%)</span>
           </div>
         </div>`;
       }).join('')}
     </div>
-    <div style="font-size:.78rem;color:var(--muted);margin-top:8px">${(()=>{const t4=+(A.zonePct[4]-(13/49*100)).toFixed(1);return t4<-1?`四區低於理論值 ${t4}%`:t4>1?`四區高於理論值 +${t4}%`:'四區接近理論值';})()}</div>
+    <div style="font-size:.78rem;color:var(--muted);margin-top:8px">${ZS.map(z=>[z,+(A.zonePct[z]-ZSIZE[z]/49*100).toFixed(1)]).filter(x=>Math.abs(x[1])>1).map(([z,d])=>`${ZL[z]}${d>0?'高':'低'}於理論值 ${d>0?'+':''}${d}%`).join('、')||'六區都接近理論值'}</div>
   </div>
 
   <div class="card">
     <h3>🃏 最常見區間分配模式 Top 6</h3>
     <table>
-      <thead><tr><th>模式（一/二/三/四）</th>${thSort('ann-pat','cnt','出現次數')}${thSort('ann-pat','pct','占比')}<th>特徵</th></tr></thead>
+      <thead><tr><th>模式（一到六區）</th>${thSort('ann-pat','cnt','出現次數')}${thSort('ann-pat','pct','占比')}<th>特徵</th></tr></thead>
       <tbody>${applySort(A.topPats.map(([pat,cnt])=>({pat,cnt,pct:+((cnt/T)*100).toFixed(1)})), 'ann-pat','cnt','desc').map(({pat,cnt,pct})=>{
         const zones=pat.split('-').map(Number);
-        const feat=zones[3]===0?'四區缺席':zones.every(z=>z<=2)?'均衡分佈':zones[2]>=3?'三區開 3 碼以上':zones[0]>=2?'一區開 2 碼以上':'混合';
+        const miss=ZS.filter(z=>!zones[z-1]).map(z=>ZL[z][0]).join('、');
+        const feat=miss?`缺${miss}區`:'六區都有';
         return `<tr>
-          <td><strong>${pat.split('-').map((n,i)=>`<span style="color:var(--z${i+1})">${n}</span>`).join(' - ')}</strong></td>
+          <td><strong>${pat.split('-').map((n,i)=>`<span style="color:var(--z${i+1})">${n}</span>`).join('-')}</strong></td>
           <td style="text-align:center;font-weight:700">${cnt}</td>
           <td style="text-align:center">${pct}%</td>
           <td style="font-size:.8rem;color:var(--muted)">${feat}</td>
@@ -1144,7 +1151,7 @@ function renderStats(el){
   loadHistFull();
   const zc10=zoneCounts(10);
   const zc5r=zoneCounts(5);
-  const zc5p={1:0,2:0,3:0,4:0};
+  const zc5p={1:0,2:0,3:0,4:0,5:0,6:0};
   rec.slice(5,10).forEach(r=>r.n.forEach(n=>{zc5p[Z(n)]++;}));
 
   const tc=tailCounts(10);
@@ -1184,7 +1191,7 @@ function renderStats(el){
     <h3>📊 區間走勢（近5期 vs 前5期）</h3>
     <table>
       <thead><tr><th>區間</th><th>前5期</th><th>近5期</th><th>合計</th><th>變化</th></tr></thead>
-      <tbody>${[1,2,3,4].map(z=>{
+      <tbody>${ZS.map(z=>{
         const r5=zc5r[z],p5=zc5p[z];
         const tr=r5>p5?'增加':r5<p5?'減少':'持平';
         return `<tr><td><span style="color:var(--z${z});font-weight:600">${ZN[z]}</span></td>
@@ -1306,14 +1313,14 @@ function renderRecords(el){
   <div class="card">
     <h3>📜 開獎紀錄（共 ${rec.length} 期）</h3>
     <table>
-      <thead><tr>${thSort('rec-list','p','期號')}<th>開獎號碼</th><th>一/二/三/四</th><th></th></tr></thead>
+      <thead><tr>${thSort('rec-list','p','期號')}<th>開獎號碼</th><th>一到六區</th><th></th></tr></thead>
       <tbody>${applySort(rec.map((r,i)=>({...r,_i:i})),'rec-list','p','desc').map(({p,n,e,_i})=>{
-        const zd={1:0,2:0,3:0,4:0};
+        const zd={1:0,2:0,3:0,4:0,5:0,6:0};
         n.forEach(num=>{zd[Z(num)]++;});
         return `<tr>
           <td style="font-size:.8rem;color:var(--muted);font-weight:600;white-space:nowrap">${fmtP(p)}${dtTag(p)?`<div style="font-size:.7rem;color:var(--muted);font-weight:400;white-space:nowrap">${dtTag(p)}</div>`:''}</td>
           <td>${n.map(num=>ball(num,'ball-sm')).join('')}${e?`<span class="ball ball-sm" style="background:#e5e7eb;color:#6b7280;margin-left:4px" title="特別號（兌獎不計）">${f2(e)}</span>`:''}</td>
-          <td style="font-size:.78rem;color:var(--muted)">${[1,2,3,4].map(z=>zd[z]).join('-')}</td>
+          <td style="font-size:.8rem;white-space:nowrap">${ZS.map(z=>`<span style="display:inline-block;width:11px;text-align:center;color:var(--z${z});${zd[z]?'font-weight:700':'opacity:.4'}">${zd[z]}</span>`).join('')}</td>
           <td><button onclick="delRec(${_i})" style="border:none;background:none;color:#dc2626;cursor:pointer;font-size:.85rem;padding:4px">✕</button></td>
         </tr>`;
       }).join('')}</tbody>
@@ -1669,7 +1676,7 @@ function addDraw(){
 
   // snapshot pre-update stats for report
   const drawn=sorted.map(n=>({n,abBefore:st[n]?st[n].ab:0,ratio:od(n)}));
-  const zd={1:0,2:0,3:0,4:0}; sorted.forEach(n=>{zd[Z(n)]++;});
+  const zd={1:0,2:0,3:0,4:0,5:0,6:0}; sorted.forEach(n=>{zd[Z(n)]++;});
 
   // record return history BEFORE updating absent counts
   sorted.forEach(n => {
