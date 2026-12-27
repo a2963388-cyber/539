@@ -400,7 +400,9 @@ def win(p, x, nums, since, w=3):
     return dict(p=p, x=x, nums=nums, since=since, w=w, name="%02d 開在第%d顆 → 下%s期內開 %s" % (x, p, "一二三四五六"[w-1], " ".join("%02d" % v for v in nums)))
 
 
-WIN = {"539": [win(3, 15, (24, 29, 35), "2026-12-28")], "f5": [], "m6": []}
+WIN = {"539": [win(3, 15, (24, 29, 35), "2026-12-28"), win(5, 34, (15, 20, 21), "2026-12-28"), win(5, 36, (6, 13, 15), "2026-12-28"),
+               win(1, 1, (2, 18, 25), "2026-12-28"), win(5, 38, (7, 8, 30), "2026-12-28"), win(1, 2, (2, 30, 32), "2026-12-28")],
+       "f5": [], "m6": []}
 
 
 def win_at(g, D, c, i):
@@ -428,7 +430,7 @@ def win_data(g, D):
                           exp=round(len(done[-10:]) * (1 - (1 - p1) ** c["w"]), 1), seq=[int(bool(e[1])) for e in done[-10:]],
                           open=[dict(dt=D[e[0]][0].isoformat(), left=c["w"] - (n - 1 - e[0]), end=add_draws(g, D[-1][0], c["w"] - (n - 1 - e[0])).isoformat())
                                 for e in ev if not e[3]],
-                          last=[item(e) for e in done[::-1][:6]], wait="等 %02d 開在第%d顆" % (c["x"], c["p"])))
+                          last=[item(e) for e in done[::-1][:3]], wait="等 %02d 開在第%d顆" % (c["x"], c["p"])))
         for e in done:                      # 正式紀錄：加入之後才開的期數才算；加入前已過的期數不算進隨機機率
             left = sum(D[j][0].isoformat() >= c["since"] for j in range(e[0] + 1, min(n, e[0] + c["w"] + 1)))
             end = D[e[0] + (e[1] or c["w"])][0].isoformat()
