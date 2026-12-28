@@ -10,7 +10,7 @@
 - 條件尾數型（2026-12-27 鈞洋提出）：符合條件時才到期，看某一顆的尾數有沒有再開（COND）
 - 不出尾數型（2026-12-27）：反過來看哪個尾數近期都沒開，沒開＝準（AVOID）；不併入到期號碼與重疊次數
 - 幾期內開型（2026-12-28 鈞洋提出）：x 開在第 p 顆 ⇒ 下 w 期內開出 nums 任一顆就算準（WIN）；獨立追蹤，不併入到期號碼與重疊次數
-🔴 暫停規則（2026-12-28 鈞洋提出）：任何一條規律連續 PAUSE_AT 次沒準就暫停，不進到期號碼、多條點到、不出尾數、幾期內開與它們的中獎追蹤；
+🔴 暫停規則（2026-12-28 鈞洋提出）：任何一條規律連續 PAUSE_AT 次沒準（不出尾數只要 1 次）就暫停，不進到期號碼、多條點到、不出尾數、幾期內開與它們的中獎追蹤；
    背景照算，準一次就自動恢復。條件型／帶號型照「到期的次數」算，不是照期數。PAUSE_SINCE 之前的紀錄不回頭改
 通知三種：到期（開獎前）、斷了、新規律。同一彩種同一期合併成一則。
 
@@ -58,6 +58,7 @@ TRACK_BACK = 300    # 起算日之前回推幾期當參考（不含釘選帶號�
 
 
 PAUSE_AT = 3                    # 連續幾次沒準就暫停
+PAUSE_AVOID = 1                 # 不出尾數：上次有開出來就暫停，等再一次真的沒開才恢復（2026-12-28 鈞洋）
 PAUSE_SINCE = "2026-12-29"      # 從哪一期開始套用
 
 
@@ -556,8 +557,12 @@ def miss_run(g, D, i, kind, r):
     return st
 
 
+def limit(kind):
+    return PAUSE_AVOID if kind == "avoid" else PAUSE_AT
+
+
 def paused(g, D, i, kind, r):
-    return draw_date(g, D, i).isoformat() >= PAUSE_SINCE and miss_run(g, D, i, kind, r) >= PAUSE_AT
+    return draw_date(g, D, i).isoformat() >= PAUSE_SINCE and miss_run(g, D, i, kind, r) >= limit(kind)
 
 
 def pause_list(g, D, i, active, pairs):
@@ -568,7 +573,7 @@ def pause_list(g, D, i, active, pairs):
     out = {}
     for kind, key, name, r in L:
         m = miss_run(g, D, i, kind, r)
-        if m >= PAUSE_AT:
+        if m >= limit(kind):
             out[(kind, key)] = (name, m)
     return out
 
@@ -766,7 +771,7 @@ def replay(g, D, span):
         stop, back = [], []
         if D[i][0].isoformat() >= PAUSE_SINCE:
             b0, b1 = pause_list(g, D, i, active, set(P0) | set(P1)), pause_list(g, D, i + 1, active, set(P0) | set(P1))
-            stop = ["%s（連%d次沒準）" % v for k, v in b1.items() if k not in b0]
+            stop = [v[0] + ("（有開出來）" if k[0] == "avoid" else "（連%d次沒準）" % v[1]) for k, v in b1.items() if k not in b0]
             back = [v[0] for k, v in b0.items() if k not in b1]
         log.append(dict(stop=stop, back=back, dt=D[i][0].isoformat(), n=D[i][2], e=next(iter(D[i][1] - set(D[i][2])), None), broke=broke, hit=due_hit, new=new, cool=cool))
     return active, log, H
@@ -841,7 +846,7 @@ def due_text(S):
 
 def result_text(g, e):
     parts = []
-    for tag, k in (("斷了", "broke"), ("新規律", "new"), ("到期有開", "hit"), ("退燒", "cool"), ("連斷3次先暫停", "stop"), ("開回來恢復", "back")):
+    for tag, k in (("斷了", "broke"), ("新規律", "new"), ("到期有開", "hit"), ("退燒", "cool"), ("先暫停", "stop"), ("開回來恢復", "back")):
         if e[k]:
             parts.append("%s：%s" % (tag, "、".join(e[k])))
     return "%s %s 開 %s｜%s" % (NAMES[g], md(e["dt"]), ff(e["n"]) + (" 特%02d" % e["e"] if e["e"] else ""), "｜".join(parts)) if parts else ""
@@ -936,7 +941,7 @@ def show():
         for r in S["wins"]["rules"]:
             print("  幾期內 %s 近%d次中%d（隨機%.1f）連%d → %s" % (r["name"], r["tot"], r["hit"], r["exp"], r["streak"],
                   "、".join("%s 觸發，剩%d期（到 %s）" % (o["dt"], o["left"], o["end"]) for o in r["open"]) or r["wait"]))
-        off = [(r.get("name") or "%02d後第%d期開%02d" % (r["x"], r["k"], r["y"]), r["miss"]) for L in (S["rules"], S["pairs"], S["conds"], S["avoid"]["rules"], S["wins"]["rules"]) for r in L if r["miss"] >= PAUSE_AT]
+        off = [(r.get("name") or "%02d後第%d期開%02d" % (r["x"], r["k"], r["y"]), r["miss"]) for L, m in ((S["rules"], PAUSE_AT), (S["pairs"], PAUSE_AT), (S["conds"], PAUSE_AT), (S["wins"]["rules"], PAUSE_AT), (S["avoid"]["rules"], PAUSE_AVOID)) for r in L if r["miss"] >= m]
         print("⏸️ 暫停中：", "、".join("%s（連%d次）" % z for z in off) or "無")
         if S["wins"]["rules"]:
             print("幾期內開追蹤：%d 次準 %d 次（隨機約 %s）" % (S["wins"]["tot"], S["wins"]["ok"], S["wins"]["exp"]))
