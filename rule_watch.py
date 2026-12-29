@@ -263,6 +263,25 @@ def colag(k, p, total, since, add=0):
                 wait="這期算出來超出 1～39，不看", lag=True, since=since, f=cond_olag(k, p, total, add))
 
 
+def cplag(k, p, total, since, add=0):
+    """k 期前第 p 顆（由小到大）算出的獨支"""
+    t = otxt(total, add)
+    return dict(name="第%d顆%s → 第%d期後開這顆（獨支）" % (p, t[0], k), short="%d期前第%d顆%s" % (k, p, t[1]),
+                wait="這期算出來超出 1～39，不看", lag=True, since=since, f=lambda D, i, dt: one_num(D[i-k][2][p-1], total, add))
+
+
+def cpweek(a, p, b, since):
+    """禮拜 a 第 p 顆（由小到大）⇒ 同一輪禮拜 b 開同一顆（獨支）"""
+    def f(D, i, dt):
+        if dt.weekday() != b:
+            return set()
+        src = dt - timedelta(days=(b - a) % 7 or 7)
+        r = next((D[j] for j in range(i - 1, max(-1, i - 9), -1) if D[j][0] == src), None)
+        return {r[2][p-1]} if r else set()
+    return dict(name="台灣禮拜%s第%d顆 → %s禮拜%s開同一顆（獨支）" % (WEEK[a], p, "下" if b <= a else "", WEEK[b]),
+                short="禮拜%s第%d顆同一顆" % (WEEK[a], p), wait="等禮拜%s開獎" % WEEK[a], since=since, f=f)
+
+
 def see(s):
     """條件規律這次看什麼：獨支寫號碼，其餘寫尾數"""
     return "%02d" % min(s) if len(s) == 1 else "尾%d" % (min(s) % 10)
@@ -280,6 +299,7 @@ COND = {
              since="2026-12-27", f=cond_pos("f5", 3, 22, 5)),
         dict(name="台灣禮拜二第3顆的尾數 → 禮拜五再開（美國日期是禮拜一 → 禮拜四）", short="禮拜二第3顆", wait="等禮拜二開獎",
              since="2026-12-27", f=cond_week("f5", 1, 3, 4)),
+        cplag(13, 5, 0, "2026-12-30", add=-1), cpweek(1, 3, 4, "2026-12-30"),
     ],
 }
 
@@ -411,7 +431,9 @@ WIN = {"539": [win(3, 15, (24, 29, 35), "2026-12-28"), win(5, 34, (15, 20, 21), 
                win(1, 1, (2, 18, 25), "2026-12-28"), win(5, 38, (7, 8, 30), "2026-12-28"), win(1, 2, (2, 30, 32), "2026-12-28"),
                win(2, 6, (11, 15, 16), "2026-12-29")],
        "f5": [win(1, 1, (5, 12, 23), "2026-12-28"), win(5, 36, (4, 12, 23), "2026-12-28"), win(5, 38, (4, 11, 12), "2026-12-28"),
-              win(1, 4, (9, 17, 21), "2026-12-28")],
+              win(1, 4, (9, 17, 21), "2026-12-28"), win(2, 14, (20, 24, 33), "2026-12-30"), win(2, 7, (6, 10, 38), "2026-12-30"),
+              win(1, 12, (18, 27, 39), "2026-12-30"), win(2, 10, (11, 30, 31), "2026-12-30"), win(5, 29, (29, 30, 32), "2026-12-30"),
+              win(3, 26, (11, 17, 37), "2026-12-30")],
        "m6": [win(1, 2, (28, 47), "2026-12-28"), win(6, 47, (19, 20), "2026-12-28")]}
 
 
