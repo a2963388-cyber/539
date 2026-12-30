@@ -282,6 +282,12 @@ def cpweek(a, p, b, since):
                 short="禮拜%s第%d顆同一顆" % (WEEK[a], p), wait="等禮拜%s開獎" % WEEK[a], since=since, f=f)
 
 
+def cwtail(g, b, t, since):
+    """固定禮拜 b 開尾 t"""
+    return dict(name="%s禮拜%s開尾%d" % ("台灣" if g == "f5" else "", WEEK[b], t), short="禮拜%s" % WEEK[b], wait="等禮拜%s" % WEEK[b],
+                since=since, f=lambda D, i, dt: tail_nums(g, t) if dt.weekday() == b else set())
+
+
 def see(s):
     """條件規律這次看什麼：獨支寫號碼，其餘寫尾數"""
     return "%02d" % min(s) if len(s) == 1 else "尾%d" % (min(s) % 10)
@@ -299,7 +305,7 @@ COND = {
              since="2026-12-27", f=cond_pos("f5", 3, 22, 5)),
         dict(name="台灣禮拜二第3顆的尾數 → 禮拜五再開（美國日期是禮拜一 → 禮拜四）", short="禮拜二第3顆", wait="等禮拜二開獎",
              since="2026-12-27", f=cond_week("f5", 1, 3, 4)),
-        cplag(13, 5, 0, "2026-12-30", add=-1), cpweek(1, 3, 4, "2026-12-30"),
+        cplag(13, 5, 0, "2026-12-30", add=-1), cpweek(1, 3, 4, "2026-12-30"), cwtail("f5", 3, 3, "2026-12-31"),
     ],
 }
 
@@ -427,14 +433,36 @@ def win(p, x, nums, since, w=3):
     return dict(p=p, x=x, nums=nums, since=since, w=w, name="%02d 開在第%d顆 → 下%s期內開 %s" % (x, p, "一二三四五六"[w-1], " ".join("%02d" % v for v in nums)))
 
 
+def winany(x, nums, since, w=3):
+    """只要開出 x（不管第幾顆）"""
+    c = win(0, x, nums, since, w)
+    return dict(c, name=c["name"].replace("%02d 開在第0顆" % x, "開出 %02d" % x), wait="等開出 %02d" % x)
+
+
+def wintail(p, t, nums, since, w=3):
+    """第 p 顆開尾 t"""
+    c = win(p, 0, nums, since, w)
+    return dict(c, t=t, name=c["name"].replace("00 開在第%d顆" % p, "第%d顆開尾%d" % (p, t)), wait="等第%d顆開尾%d" % (p, t))
+
+
 WIN = {"539": [win(3, 15, (24, 29, 35), "2026-12-28"), win(5, 34, (15, 20, 21), "2026-12-28"), win(5, 36, (6, 13, 15), "2026-12-28"),
                win(1, 1, (2, 18, 25), "2026-12-28"), win(5, 38, (7, 8, 30), "2026-12-28"), win(1, 2, (2, 30, 32), "2026-12-28"),
                win(2, 6, (11, 15, 16), "2026-12-29")],
        "f5": [win(1, 1, (5, 12, 23), "2026-12-28"), win(5, 36, (4, 12, 23), "2026-12-28"), win(5, 38, (4, 11, 12), "2026-12-28"),
               win(1, 4, (9, 17, 21), "2026-12-28"), win(2, 14, (20, 24, 33), "2026-12-30"), win(2, 7, (6, 10, 38), "2026-12-30"),
               win(1, 12, (18, 27, 39), "2026-12-30"), win(2, 10, (11, 30, 31), "2026-12-30"), win(5, 29, (29, 30, 32), "2026-12-30"),
-              win(3, 26, (11, 17, 37), "2026-12-30")],
+              win(3, 26, (11, 17, 37), "2026-12-30")] +
+             [winany(x, v, "2026-12-31") for x, v in ((12, (25, 27, 33)), (7, (13, 23, 39)), (21, (5, 13, 23)), (37, (2, 27, 39)),
+                                                      (26, (6, 18, 31)), (20, (5, 21, 39)), (15, (5, 19, 39)))] +
+             [wintail(p, t, v, "2026-12-31") for p, t, v in ((4, 4, (4, 19, 33)), (5, 4, (8, 27, 31)), (3, 8, (5, 17, 29)), (5, 3, (5, 10, 16)))],
        "m6": [win(1, 2, (28, 47), "2026-12-28"), win(6, 47, (19, 20), "2026-12-28")]}
+
+
+def fires(c, nums):
+    """這期（由小到大的號碼）有沒有讓「幾期內開」的條件成立"""
+    if "t" in c:
+        return nums[c["p"]-1] % 10 == c["t"]
+    return c["x"] in nums if not c["p"] else nums[c["p"]-1] == c["x"]
 
 
 def win_at(g, D, c, i):
@@ -452,7 +480,7 @@ def win_data(g, D):
     n, rules, rows, ok, tot, ex = len(D), [], [], 0, 0, 0.0
     for c in WIN[g]:
         p1 = p_any(len(c["nums"]), BIG[g], DRAWN[g])
-        ev = [(i,) + win_at(g, D, c, i) for i in range(n) if D[i][2][c["p"]-1] == c["x"]]
+        ev = [(i,) + win_at(g, D, c, i) for i in range(n) if fires(c, D[i][2])]
         done = [e for e in ev if e[3]]
         st = 0
         while st < len(done) and done[-1-st][1]:
@@ -462,7 +490,7 @@ def win_data(g, D):
                           exp=round(len(done[-10:]) * (1 - (1 - p1) ** c["w"]), 1), seq=[int(bool(e[1])) for e in done[-10:]], miss=miss_run(g, D, n, "win", c),
                           open=[dict(dt=D[e[0]][0].isoformat(), left=c["w"] - (n - 1 - e[0]), end=add_draws(g, D[-1][0], c["w"] - (n - 1 - e[0])).isoformat())
                                 for e in ev if not e[3]],
-                          last=[item(e) for e in done[::-1][:3]], wait="等 %02d 開在第%d顆" % (c["x"], c["p"])))
+                          last=[item(e) for e in done[::-1][:3]], wait=c.get("wait") or "等 %02d 開在第%d顆" % (c["x"], c["p"])))
         for e in done:                      # 正式紀錄：加入之後才開的期數才算；加入前已過的期數不算進隨機機率
             left = sum(D[j][0].isoformat() >= c["since"] for j in range(e[0] + 1, min(n, e[0] + c["w"] + 1)))
             end = D[e[0] + (e[1] or c["w"])][0].isoformat()
@@ -567,7 +595,7 @@ def miss_run(g, D, i, kind, r):
                 st += 1
     elif kind == "win":
         for j in range(i - 2, 20, -1):
-            if D[j][2][r["p"]-1] == r["x"]:
+            if fires(r, D[j][2]):
                 k, _, end = win_at(g, D[:i], r, j)
                 if k:
                     break
@@ -774,7 +802,7 @@ def replay(g, D, span):
                 broke.append("%s看%s（到期沒開）" % (c["short"], see(s)))
         for c in WIN[g]:
             for j in range(i - c["w"], i):
-                if D[j][2][c["p"]-1] == c["x"]:
+                if fires(c, D[j][2]):
                     k, h, end = win_at(g, D[:i+1], c, j)
                     if end and k == i - j:
                         due_hit.append("%s（中%s）" % (c["name"], ff(h)))
