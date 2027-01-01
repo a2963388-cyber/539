@@ -358,6 +358,25 @@ def ifnum(g, text, cond, look, val, since):
                 f=lambda D, i, dt: {val(D, i - 1)} & set(range(1, BIG[g] + 1)) if i > 14 and cond(D, i - 1) else set())
 
 
+def cyc(g, src, p, k, c, a, b, plus=False):
+    """輪流獨支（2027-01-01 鈞洋提供的合數版路）：每 c 期看一次，那一期往前 k 期的第 p 顆（src＝大小／落球），
+    用 a、b 兩個數輪流算（合＝數字減它，plus＝它加數字）。期數從 CYC_FROM 之後第一期起算，那期用 a，前一輪用 b"""
+    def f(D, i, dt):
+        q = i - next(j for j in range(len(D) - 1, -1, -1) if D[j][0].isoformat() <= CYC_FROM[g]) - 1
+        if q % c or i - k < 0:
+            return set()
+        d = D[i-k]
+        v = order().get(d[0].isoformat()) if src == "落球" else d[2]
+        if not v:
+            return set()
+        n = a if q // c % 2 == 0 else b
+        return {v[p-1] + n if plus else n - v[p-1]} & set(range(1, BIG[g] + 1))
+    t = lambda n: ("加%d" % n if n >= 0 else "減%d" % -n) if plus else "合%d" % n
+    nm = "%s第%d顆 %s、%s輪流" % ("落球" if src == "落球" else "", p, t(b), t(a))
+    return dict(name="%s → %s開這顆（獨支，%s）" % (nm, "下一期" if k == 1 else "第%d期後" % k, "每期都看" if c == 1 else "每%d期看一次" % c), short=nm,
+                wait="每%d期看一次，還沒輪到" % c, since=SINCE, f=f)
+
+
 def last_ball(add):
     """539 上期落球第 5 顆加 add；那期還沒有落球順序時回 None"""
     return lambda D, j: order()[D[j][0].isoformat()][4] + add
@@ -368,18 +387,23 @@ def see(s):
     return "%02d" % min(s) if len(s) == 1 else "尾%d" % (min(s) % 10)
 
 
+CYC_FROM = {"539": "2027-01-01", "f5": "2027-01-01", "m6": "2026-12-27"}   # 輪流獨支的起算點：這天之後的第一期是第 0 輪
 SINCE = "2027-01-02"       # 2027-01-01 晚上加的 22 條（強尾 6、不出尾 8、不出號碼 8）從這期起追蹤
 COND = {
     "539": [cweek("539", 3, 4, 0, "2026-12-27"), cweek("539", 3, 5, 0, "2026-12-27"), cweek("539", 3, 1, 0, "2026-12-27"),
             cweek("539", 2, 5, 5, "2026-12-27"), cpos("539", 3, 21, 1, "2026-12-27"), cpos("539", 5, 34, 1, "2026-12-27"),
             cosum(2, 2, 41, 5, "2026-12-27"), cosum(2, 3, 34, 1, "2026-12-27"), cosum(4, 1, 0, 2, "2026-12-27", add=-4),
             cosum(4, 4, 45, 4, "2026-12-27"), cgap("539", 2, 4, 10, 5, 0, "2027-01-02"),
+            cyc("539", "", 4, 1, 7, 44, 35), cyc("539", "落球", 5, 3, 7, 43, 44), cyc("539", "落球", 4, 2, 6, 45, 46),
+            cyc("539", "落球", 2, 3, 6, 58, 41), cyc("539", "落球", 3, 4, 4, 46, 31),
             iftail("539", "尾6跟尾7同開", lambda D, j: two_tails(6, 7)(D, j) and D[j][0].isoformat() in order(), "落球第5顆加9的尾數", last_ball(9), SINCE),
             iftail("539", "第4顆減第3顆＝8", gap_is(4, 3, 8), "4期前第3顆的尾數", ago(4, 3), SINCE),
             colag(10, 2, 44, "2026-12-27"), colag(8, 1, 0, "2026-12-27", add=-2),
             colag(11, 1, 46, "2026-12-27")],
     "m6": [cweek("m6", 5, 4, 5, "2026-12-27"), cweek("m6", 1, 2, 5, "2026-12-27"), cpos("m6", 6, 43, 5, "2026-12-27"),
            cgap("m6", 5, 6, 2, 1, 8, "2027-01-02"),
+           cyc("m6", "", 5, 5, 4, 46, 52), cyc("m6", "", 4, 1, 3, 48, 71), cyc("m6", "", 2, 5, 1, 11, 14, True),
+           cyc("m6", "", 2, 2, 2, 5, -10, True), cyc("m6", "", 6, 7, 6, 1, -28, True),
            iftail("m6", "第4顆減第3顆＝4", gap_is(4, 3, 4), "11期前第2顆的尾數", ago(11, 2), SINCE),
            iftail("m6", "第5顆減第4顆＝3", gap_is(5, 4, 3), "9期前第1顆的尾數", ago(9, 1), SINCE)],
     "f5": [
@@ -388,6 +412,9 @@ COND = {
         dict(name="禮拜二第3顆的尾數 → 禮拜五再開", short="禮拜二第3顆", wait="等禮拜二開獎",
              since="2026-12-27", f=cond_week("f5", 1, 3, 4)),
         cplag(13, 5, 0, "2026-12-30", add=-1), cpweek(1, 3, 4, "2026-12-30"), cwtail("f5", 3, 3, "2026-12-31"),
+        cyc("f5", "", 3, 1, 7, 48, 20), cyc("f5", "", 5, 2, 7, 53, 42), cyc("f5", "", 3, 1, 5, 46, 33),
+        cyc("f5", "", 2, 7, 5, 40, 30), cyc("f5", "", 1, 4, 2, 26, 40), cyc("f5", "", 5, 3, 4, 56, 64),
+        cyc("f5", "", 3, 1, 4, -6, -1, True),
         iftail("f5", "同開兩顆尾7", lambda D, j: sum(x % 10 == 7 for x in D[j][2]) >= 2, "尾2", lambda D, j: 2, SINCE),
         iftail("f5", "第3顆減第2顆＝3", gap_is(3, 2, 3), "第1顆的尾數", ago(1, 1), SINCE),
     ],
