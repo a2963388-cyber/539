@@ -106,6 +106,7 @@ def fetch_from_pilio(from_p: int, latest_dt) -> list:
     """備援：pilio 只給日期＋號碼，沒有期號 → 依日期排序從 from_p 遞推期號"""
     r = requests.get(FALLBACK_URL, headers=HEADERS, timeout=20)
     r.raise_for_status()
+    r.encoding = 'utf-8'        # 站方沒標編碼，requests 會當成 ISO-8859-1 ⇒ 永遠找不到「六合彩」、備援等於沒有（2027-01-01 修）
     if '六合彩' not in r.text:
         raise ValueError('備援頁面不含「六合彩」字樣')
 
@@ -127,6 +128,9 @@ def fetch_from_pilio(from_p: int, latest_dt) -> list:
     # 只留比現有最新一期更晚的日期，由舊到新遞推期號
     if latest_dt:
         found = [d for d in found if d['dt'] > latest_dt.isoformat()]
+        # 期號每年從 001 重編，遞推會接錯（26/137 → 26/138，實際是 27/001）⇒ 跨年不接，等主源
+        if any(d['dt'][:4] != str(latest_dt.year) for d in found):
+            raise ValueError('備援資料跨年，期號無法遞推，這次不寫入，等主源恢復')
     found.sort(key=lambda d: d['dt'])
     draws = []
     for i, d in enumerate(found, start=1):
@@ -135,12 +139,30 @@ def fetch_from_pilio(from_p: int, latest_dt) -> list:
     return draws
 
 
+def warn_date_mismatch(draws: list):
+    """主源新資料的日期拿備援核對：同號碼、不同日期就警告（26/115 主源寫 10/29、實際 10/27）。只警告，不擋更新"""
+    try:
+        alt = {(tuple(d['n']), d['e']): d['dt'] for d in fetch_from_pilio(0, None)}
+    except Exception as e:
+        print(f"（日期核對略過：備援讀不到 {e}）")
+        return
+    for d in draws:
+        other = alt.get((tuple(d['n']), d['e']))
+        if other and other != d['dt']:
+            msg = f"{d['draw']} 日期兩邊不同：主源 {d['dt']}、備援 {other}，請核對"
+            print(f"⚠️ {msg}")
+            if sys.platform == 'darwin':
+                subprocess.run(['osascript', '-e', f'display notification "{msg}" with title "六合彩日期要核對" sound name "Glass"'],
+                               capture_output=True, timeout=20)
+
+
 def fetch_draws(from_p: int, latest_dt=None) -> list:
     results = []
     try:
         results = fetch_from_cpzhan(from_p)
         if results:
             print(f"✅ 找到 {len(results)} 筆新資料（主源 cpzhan）")
+            warn_date_mismatch(results)
     except Exception as e:
         print(f"⚠️ 主源失敗（{e}），改用備援 pilio")
         try:

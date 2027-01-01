@@ -17,7 +17,7 @@
 設計：清單與事件全部由歷史開獎「重播」算出，不存狀態 ⇒ 雲端與 Mac 算出來一樣，漏跑也不會錯亂。
 唯一的本機狀態是「通知過哪些」（.rule_notify.json，不進版控）。
 六合彩口徑：位置（第 N 顆）只用主 6 碼由小到大；「有沒有開」含特別號共 7 碼（CLAUDE.md「有沒有出現」口徑）。
-開獎日先照二／四／六推算，HKJC 停開時到期日會順延。
+開獎日先照二／四／六推算，HKJC 停開時隔天自動往後推到下一個開獎日。
 定位：**描述近期走勢，不是預測**，不進選號、不改 sfg、不構成任何選號建議。
 
 用法：
@@ -130,6 +130,21 @@ PIN = {
     "f5": ["sum14", "lag3", "z1", "hot3", "lag1", "tail1"],
     "539": ["xdif53", "lag9", "lag12", "sametail", "near1", "minus1", "tail6", "tail9"],
 }
+# 2027-01-01 鈞洋：539 的「左右鄰號（±1）」拆成加1、減1 兩條。1/2 這期起改用新清單，之前公布過的追蹤照舊清單重播、不改寫
+SPLIT_539 = "2027-01-02"
+PIN_NEW_539 = ["plus1" if k == "near1" else k for k in PIN["539"]]
+
+
+def pins_at(g, dt):
+    """開獎日 dt 那期固定保留的組合型規律"""
+    return PIN_NEW_539 if g == "539" and dt >= SPLIT_539 else PIN[g]
+
+
+def keys_at(g, dt, active, pinned=True):
+    """開獎日 dt 那期列入清單的組合型規律；539 拆開後不再算合併的 ±1（免得同一顆重複計票）"""
+    return (set(active) | (set(pins_at(g, dt)) if pinned else set())) - ({"near1"} if g == "539" and dt >= SPLIT_539 else set())
+
+
 PIN_PAIR = {"f5": [], "m6": [(38, 3, 8), (18, 6, 11)], "539": [(16, 3, 38), (6, 4, 36), (36, 1, 16), (39, 6, 12), (39, 6, 32)]}
 
 
@@ -288,6 +303,18 @@ def cwtail(g, b, t, since):
                 since=since, f=lambda D, i, dt: tail_nums(g, t) if dt.weekday() == b else set())
 
 
+def same2(g, D, j):
+    """第 j 期跟前一期重複的號碼（六合含特別號）"""
+    return D[j][1] & D[j-1][1] if j else frozenset()
+
+
+def cgap(g, a, b, v, q, add, since):
+    """上期第 b 顆減第 a 顆＝v ⇒ 下一期開上期第 q 顆（加 add）的尾數"""
+    return dict(name="第%d顆減第%d顆＝%d → 下一期開第%d顆%s的尾數" % (b, a, v, q, "加%d" % add if add else ""), short="第%d減第%d＝%d" % (b, a, v),
+                wait="等第%d顆減第%d顆＝%d" % (b, a, v), since=since,
+                f=lambda D, i, dt: tail_nums(g, D[i-1][2][q-1] + add) if D[i-1][2][b-1] - D[i-1][2][a-1] == v else set())
+
+
 def see(s):
     """條件規律這次看什麼：獨支寫號碼，其餘寫尾數"""
     return "%02d" % min(s) if len(s) == 1 else "尾%d" % (min(s) % 10)
@@ -297,9 +324,10 @@ COND = {
     "539": [cweek("539", 3, 4, 0, "2026-12-27"), cweek("539", 3, 5, 0, "2026-12-27"), cweek("539", 3, 1, 0, "2026-12-27"),
             cweek("539", 2, 5, 5, "2026-12-27"), cpos("539", 3, 21, 1, "2026-12-27"), cpos("539", 5, 34, 1, "2026-12-27"),
             cosum(2, 2, 41, 5, "2026-12-27"), cosum(2, 3, 34, 1, "2026-12-27"), cosum(4, 1, 0, 2, "2026-12-27", add=-4),
-            cosum(4, 4, 45, 4, "2026-12-27"), colag(10, 2, 44, "2026-12-27"), colag(8, 1, 0, "2026-12-27", add=-2),
+            cosum(4, 4, 45, 4, "2026-12-27"), cgap("539", 2, 4, 10, 5, 0, "2027-01-02"), colag(10, 2, 44, "2026-12-27"), colag(8, 1, 0, "2026-12-27", add=-2),
             colag(11, 1, 46, "2026-12-27")],
-    "m6": [cweek("m6", 5, 4, 5, "2026-12-27"), cweek("m6", 1, 2, 5, "2026-12-27"), cpos("m6", 6, 43, 5, "2026-12-27")],
+    "m6": [cweek("m6", 5, 4, 5, "2026-12-27"), cweek("m6", 1, 2, 5, "2026-12-27"), cpos("m6", 6, 43, 5, "2026-12-27"),
+           cgap("m6", 5, 6, 2, 1, 8, "2027-01-02")],
     "f5": [
         dict(name="22 開在第3顆 → 下一期開第5顆的尾數", short="22在第3顆", wait="等 22 開在第3顆",
              since="2026-12-27", f=cond_pos("f5", 3, 22, 5)),
@@ -445,21 +473,59 @@ def wintail(p, t, nums, since, w=3):
     return dict(c, t=t, name=c["name"].replace("00 開在第%d顆" % p, "第%d顆開尾%d" % (p, t)), wait="等第%d顆開尾%d" % (p, t))
 
 
+def winif(text, fn, nums, since, w=3):
+    """條件是一整期的型態（兩個尾數同開、跟上期重複幾顆、和值…）；fn(D, j) 判斷第 j 期成不成立"""
+    c = win(0, 0, nums, since, w)
+    return dict(c, fn=fn, name=c["name"].replace("00 開在第0顆", text), wait="等" + text)
+
+
+def tails2(a, b):
+    return lambda D, j: {a, b} <= {x % 10 for x in D[j][2]}
+
+
+def samepos(p, mod):
+    """第 p 顆連兩期同號（mod=100）或同尾（mod=10）"""
+    return lambda D, j: j > 0 and D[j][2][p-1] % mod == D[j-1][2][p-1] % mod
+
+
+def otail(p, t):
+    """落球第 p 顆開尾 t（只有 539 有落球順序）"""
+    return lambda D, j: (order().get(D[j][0].isoformat()) or [None] * 5)[p-1] in {x for x in range(1, 40) if x % 10 == t}
+
+
 WIN = {"539": [win(3, 15, (24, 29, 35), "2026-12-28"), win(5, 34, (15, 20, 21), "2026-12-28"), win(5, 36, (6, 13, 15), "2026-12-28"),
                win(1, 1, (2, 18, 25), "2026-12-28"), win(5, 38, (7, 8, 30), "2026-12-28"), win(1, 2, (2, 30, 32), "2026-12-28"),
-               win(2, 6, (11, 15, 16), "2026-12-29")],
+               win(2, 6, (11, 15, 16), "2026-12-29"),
+               winif("尾4跟尾6同開", tails2(4, 6), (7, 30, 36), "2027-01-02"),
+               winif("落球第1顆開尾2", otail(1, 2), (9, 15, 34), "2027-01-02"),
+               winif("跟上期重複2顆", lambda D, j: len(same2("539", D, j)) == 2, (6, 7, 27), "2027-01-02"),
+               winif("5顆總和尾數是2", lambda D, j: sum(D[j][2]) % 10 == 2, (6, 15, 30), "2027-01-02"),
+               winif("第2顆連兩期同尾", samepos(2, 10), (7, 27, 29), "2027-01-02")],
        "f5": [win(1, 1, (5, 12, 23), "2026-12-28"), win(5, 36, (4, 12, 23), "2026-12-28"), win(5, 38, (4, 11, 12), "2026-12-28"),
               win(1, 4, (9, 17, 21), "2026-12-28"), win(2, 14, (20, 24, 33), "2026-12-30"), win(2, 7, (6, 10, 38), "2026-12-30"),
               win(1, 12, (18, 27, 39), "2026-12-30"), win(2, 10, (11, 30, 31), "2026-12-30"), win(5, 29, (29, 30, 32), "2026-12-30"),
               win(3, 26, (11, 17, 37), "2026-12-30")] +
              [winany(x, v, "2026-12-31") for x, v in ((12, (25, 27, 33)), (7, (13, 23, 39)), (21, (5, 13, 23)), (37, (2, 27, 39)),
                                                       (26, (6, 18, 31)), (20, (5, 21, 39)), (15, (5, 19, 39)))] +
-             [wintail(p, t, v, "2026-12-31") for p, t, v in ((4, 4, (4, 19, 33)), (5, 4, (8, 27, 31)), (3, 8, (5, 17, 29)), (5, 3, (5, 10, 16)))],
-       "m6": [win(1, 2, (28, 47), "2026-12-28"), win(6, 47, (19, 20), "2026-12-28")]}
+             [wintail(p, t, v, "2026-12-31") for p, t, v in ((4, 4, (4, 19, 33)), (5, 4, (8, 27, 31)), (3, 8, (5, 17, 29)), (5, 3, (5, 10, 16)))] +
+             [winif("尾0跟尾1同開", tails2(0, 1), (8, 13, 19), "2027-01-02"),
+              winif("跟上期重複2顆", lambda D, j: len(same2("f5", D, j)) == 2, (3, 23, 33), "2027-01-02"),
+              winif("20～29開3顆", lambda D, j: sum(20 <= x <= 29 for x in D[j][2]) == 3, (5, 23, 27), "2027-01-02"),
+              winif("第5顆連兩期同號", samepos(5, 100), (9, 28, 33), "2027-01-02"),
+              winif("2單3雙、2大3小（20以上算大）", lambda D, j: sum(x % 2 for x in D[j][2]) == 2 and sum(x >= 20 for x in D[j][2]) == 2,
+                    (12, 13, 33), "2027-01-02")],
+       "m6": [win(1, 2, (28, 47), "2026-12-28"), win(6, 47, (19, 20), "2026-12-28"),
+              winif("跟上期完全沒重複", lambda D, j: j > 0 and not same2("m6", D, j), (5, 28), "2027-01-02"),
+              winif("連莊號碼是尾7", lambda D, j: any(x % 10 == 7 for x in same2("m6", D, j)), (7, 19), "2027-01-02"),
+              winif("第3顆減第2顆＝2", lambda D, j: D[j][2][2] - D[j][2][1] == 2, (11, 17), "2027-01-02"),
+              winif("特別號開尾9", lambda D, j: any(x % 10 == 9 for x in D[j][1] - set(D[j][2])), (4, 18), "2027-01-02")]}
 
 
-def fires(c, nums):
-    """這期（由小到大的號碼）有沒有讓「幾期內開」的條件成立"""
+def fires(c, D, j):
+    """第 j 期有沒有讓「幾期內開」的條件成立（位置＝由小到大）"""
+    if "fn" in c:
+        return bool(c["fn"](D, j))
+    nums = D[j][2]
     if "t" in c:
         return nums[c["p"]-1] % 10 == c["t"]
     return c["x"] in nums if not c["p"] else nums[c["p"]-1] == c["x"]
@@ -480,7 +546,7 @@ def win_data(g, D):
     n, rules, rows, ok, tot, ex = len(D), [], [], 0, 0, 0.0
     for c in WIN[g]:
         p1 = p_any(len(c["nums"]), BIG[g], DRAWN[g])
-        ev = [(i,) + win_at(g, D, c, i) for i in range(n) if fires(c, D[i][2])]
+        ev = [(i,) + win_at(g, D, c, i) for i in range(n) if fires(c, D, i)]
         done = [e for e in ev if e[3]]
         st = 0
         while st < len(done) and done[-1-st][1]:
@@ -520,9 +586,16 @@ def next_date(g, d):
     d += timedelta(days=1)
     while d.weekday() not in DAYS[g]:
         d += timedelta(days=1)
-    # 六合禮拜六沒開、到了禮拜日（或禮拜一資料還沒進來）⇒ 順延到禮拜日
-    if g == "m6" and d.weekday() == 5 and 1 <= (datetime.now(TW).date() - d).days <= 2:
+    # 六合會停開（賽馬季、節慶）：推算的日期隔天還沒有新資料＝那天沒開，往後推到下一個開獎日（2027-01-01）
+    while g == "m6":
+        late = (datetime.now(TW).date() - d).days
+        if late < 1:
+            break
+        if d.weekday() == 5 and late <= 2:      # 禮拜六沒開、到了禮拜日（或禮拜一資料還沒進來）⇒ 順延到禮拜日
+            return d + timedelta(days=1)
         d += timedelta(days=1)
+        while d.weekday() not in DAYS[g]:
+            d += timedelta(days=1)
     return d
 
 
@@ -595,7 +668,7 @@ def miss_run(g, D, i, kind, r):
                 st += 1
     elif kind == "win":
         for j in range(i - 2, 20, -1):
-            if fires(r, D[j][2]):
+            if fires(r, D, j):
                 k, _, end = win_at(g, D[:i], r, j)
                 if k:
                     break
@@ -618,7 +691,7 @@ def paused(g, D, i, kind, r):
 
 def pause_list(g, D, i, active, pairs):
     """第 i 期開獎前暫停中的規律：{(種類, 識別): (名稱, 連續幾次沒準)}"""
-    L = [("rule", k, ALL_RULES[g][k][0], k) for k in ALL_RULES[g] if k in active or k in PIN[g]]
+    L = [("rule", k, ALL_RULES[g][k][0], k) for k in ALL_RULES[g] if k in keys_at(g, draw_date(g, D, i).isoformat(), active)]
     L += [("pair", k, "%02d後第%d期開%02d" % (k[0], k[1], k[2]), k) for k in pairs]
     L += [(t, c["name"], c["name"], c) for t, cs in (("cond", COND[g]), ("avoid", AVOID[g]), ("win", WIN[g])) for c in cs]
     out = {}
@@ -720,7 +793,7 @@ def top_track(g, D):
             dt = D[i][0].isoformat()
             pins = [k for k in PIN_PAIR[g] if PIN_SINCE.get((g, k), TRACK_START) <= dt] if pinned else []
             conds = [c for c in COND[g] if c["since"] <= dt] if pinned else []
-            keys = active_at(i) | (set(PIN[g]) if pinned else set())
+            keys = keys_at(g, dt, active_at(i), pinned)
             t = votes_at(g, D, i, keys, due_at(g, D, i, pins, conds))
             out.append(dict(dt=dt, n=D[i][2], e=next(iter(D[i][1] - set(D[i][2])), None),
                             t=[dict(num=x, v=c, ok=int(x in D[i][1])) for x, c in t]))
@@ -750,10 +823,11 @@ def replay(g, D, span):
             c = f(D, i)
             H[key][i] = (bool(c & D[i][1]), p_any(len(c), M, DRAWN[g]), c)
     active, log = set(), []
-    pin = set(PIN[g])
     for i in range(start, n):
+        pin = set(pins_at(g, D[i][0].isoformat()))
+        gone = {"near1"} - keys_at(g, D[i][0].isoformat(), {"near1"})      # 539 拆開後，合併的 ±1 不再報斷了／新規律
         new, broke, cool = [], [], []
-        for key in RULES:
+        for key in set(RULES) - gone if gone else RULES:
             w = [H[key][j] for j in range(i - 9, i + 1)]
             h = sum(a for a, _, _ in w)
             p = tail_p([b for _, b, _ in w], h)
@@ -794,21 +868,28 @@ def replay(g, D, span):
                     due_hit.append("%02d後第%d期開%02d" % (x, k, y))
                 elif not paused(g, D, i, "pair", (x, k, y)):
                     broke.append("%02d後第%d期開%02d（到期沒開）" % (x, k, y))
+        today = D[i][0].isoformat()
         for c in COND[g]:
-            s = c["f"](D, i, D[i][0])
+            s = c["f"](D, i, D[i][0]) if today >= c["since"] else set()       # 加入之前的期數不寫進變化紀錄
             if s and s & D[i][1]:
                 due_hit.append("%s看%s" % (c["short"], see(s)))
             elif s and not paused(g, D, i, "cond", c):
                 broke.append("%s看%s（到期沒開）" % (c["short"], see(s)))
         for c in WIN[g]:
+            if today < c["since"]:
+                continue
             for j in range(i - c["w"], i):
-                if fires(c, D[j][2]):
+                if fires(c, D, j):
                     k, h, end = win_at(g, D[:i+1], c, j)
                     if end and k == i - j:
-                        due_hit.append("%s（中%s）" % (c["name"], ff(h)))
+                        t = "%s（中%s）" % (c["name"], ff(h))
+                        if t not in due_hit:        # 條件連兩期成立、同一期一起結算時只寫一次
+                            due_hit.append(t)
                     elif end and not k and j + c["w"] == i and not paused(g, D, i, "win", c):
                         broke.append("%s（都沒開）" % c["name"])
         for c in AVOID[g]:
+            if today < c["since"]:
+                continue
             w = cond_hist(g, D, c, i + 1, 40)
             if w and w[-1][0] == i and w[-1][2]:
                 st, j = 0, len(w) - 2
@@ -833,9 +914,11 @@ def scan(g):
     n = len(D)
     active, log, H = replay(g, D, LOG)
     nd = next_date(g, D[-1][0])
+    pin = pins_at(g, nd.isoformat())
+    keys = keys_at(g, nd.isoformat(), active)
     rules = []
     for key, (name, f) in ALL_RULES[g].items():
-        if key not in active and key not in PIN[g]:
+        if key not in keys:
             continue
         w = [H[key][j] for j in range(n - 10, n)]
         h = sum(a for a, _, _ in w)
@@ -843,7 +926,7 @@ def scan(g):
         while j in H[key] and H[key][j][0]:
             st, j = st + 1, j - 1
         rules.append(dict(name=name, nums=sorted(f(D, n)), seq=[int(a) for a, _, _ in w], hit=h, streak=st,
-                          exp=round(sum(b for _, b, _ in w), 1), pin=key in PIN[g], miss=miss_run(g, D, n, "rule", key)))
+                          exp=round(sum(b for _, b, _ in w), 1), pin=key in pin, miss=miss_run(g, D, n, "rule", key)))
     rules.sort(key=lambda r: (-(r["hit"] - r["exp"]), -r["streak"]))
     gaps = [dict(num=x, gap=gp, run=run, due=add_draws(g, D[-1][0], due - n + 1).isoformat(),
                  dates=[D[due - gp * q][0].isoformat() for q in range(run + 1, 0, -1)])
@@ -858,7 +941,7 @@ def scan(g):
     pairs.sort(key=lambda r: (r["due"] or "9", -r["hit"] / max(1, r["tot"])))
     due = due_at(g, D, n, PIN_PAIR[g], COND[g])
     due_nums = [dict(num=x, why=w) for x, _, w in due]
-    top = [dict(num=x, v=v) for x, v in votes_at(g, D, n, active | set(PIN[g]), due)]
+    top = [dict(num=x, v=v) for x, v in votes_at(g, D, n, keys, due)]
     return dict(last=log[-1]["dt"], last_n=log[-1]["n"], next=nd.isoformat(), rules=rules, gaps=gaps, pairs=pairs, conds=cond_list(g, D), avoid=avoid_data(g, D), wins=win_data(g, D),
                 due=due_nums, top=top, log=log[::-1], track=track(g, D), toptrack=top_track(g, D))
 
