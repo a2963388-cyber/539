@@ -9,6 +9,7 @@
 - 帶號型：A 開出後第 k 期開 B（近 30 期）
 - 條件尾數型（2026-12-27 鈞洋提出）：符合條件時才到期，看某一顆的尾數有沒有再開（COND）
 - 不出尾數型（2026-12-27）：反過來看哪個尾數近期都沒開，沒開＝準（AVOID）；不併入到期號碼與重疊次數
+- 不出號碼型（2027-01-02）：條件成立 ⇒ 下一期不出某一顆，沒開＝準（NOPE）；自己一區、自己累計，不拿掉規律牌，只標衝突
 - 幾期內開型（2026-12-28 鈞洋提出）：x 開在第 p 顆 ⇒ 下 w 期內開出 nums 任一顆就算準（WIN）；獨立追蹤，不併入到期號碼與重疊次數
 🔴 暫停規則（2026-12-28 鈞洋提出）：任何一條規律連續 PAUSE_AT 次沒準（不出尾數只要 1 次）就暫停，不進到期號碼、多條點到、不出尾數、幾期內開與它們的中獎追蹤；
    背景照算，準一次就自動恢復。條件型／帶號型照「到期的次數」算，不是照期數。PAUSE_SINCE 之前的紀錄不回頭改
@@ -319,25 +320,76 @@ def cgap(g, a, b, v, q, add, since):
                 f=lambda D, i, dt: tail_nums(g, D[i-1][2][q-1] + add) if D[i-1][2][b-1] - D[i-1][2][a-1] == v else set())
 
 
+# ── 上一期（第 j 期）的型態條件，下面三種規律共用 ──
+def two_tails(a, b):
+    return lambda D, j: {a, b} <= {x % 10 for x in D[j][2]}
+
+
+def gap_is(b, a, v):
+    return lambda D, j: D[j][2][b-1] - D[j][2][a-1] == v
+
+
+def zone_is(lo, hi, k):
+    return lambda D, j: sum(lo <= x <= hi for x in D[j][2]) == k
+
+
+def sum_tail(t):
+    return lambda D, j: sum(D[j][2]) % 10 == t
+
+
+def pos_tail(p, t):
+    return lambda D, j: D[j][2][p-1] % 10 == t
+
+
+def ago(k, p, add=0):
+    """要看的那一期往前 k 期的第 p 顆（k=1＝上期）"""
+    return lambda D, j: D[j+1-k][2][p-1] + add
+
+
+def iftail(g, text, cond, look, val, since, no=False):
+    """上期符合 cond ⇒ 下一期開（no＝不出）val 的尾數"""
+    return dict(name="%s → 下一期%s%s" % (text, "不出" if no else "開", look), short=text, wait="等" + text, since=since,
+                f=lambda D, i, dt: tail_nums(g, val(D, i - 1)) if i > 14 and cond(D, i - 1) else set())
+
+
+def ifnum(g, text, cond, look, val, since):
+    """上期符合 cond ⇒ 下一期不出 val 這一顆（超出號碼範圍就不看）"""
+    return dict(name="%s → 下一期不出%s" % (text, look), short=text, wait="等" + text, since=since,
+                f=lambda D, i, dt: {val(D, i - 1)} & set(range(1, BIG[g] + 1)) if i > 14 and cond(D, i - 1) else set())
+
+
+def last_ball(add):
+    """539 上期落球第 5 顆加 add；那期還沒有落球順序時回 None"""
+    return lambda D, j: order()[D[j][0].isoformat()][4] + add
+
+
 def see(s):
     """條件規律這次看什麼：獨支寫號碼，其餘寫尾數"""
     return "%02d" % min(s) if len(s) == 1 else "尾%d" % (min(s) % 10)
 
 
+SINCE = "2027-01-02"       # 2027-01-01 晚上加的 22 條（強尾 6、不出尾 8、不出號碼 8）從這期起追蹤
 COND = {
     "539": [cweek("539", 3, 4, 0, "2026-12-27"), cweek("539", 3, 5, 0, "2026-12-27"), cweek("539", 3, 1, 0, "2026-12-27"),
             cweek("539", 2, 5, 5, "2026-12-27"), cpos("539", 3, 21, 1, "2026-12-27"), cpos("539", 5, 34, 1, "2026-12-27"),
             cosum(2, 2, 41, 5, "2026-12-27"), cosum(2, 3, 34, 1, "2026-12-27"), cosum(4, 1, 0, 2, "2026-12-27", add=-4),
-            cosum(4, 4, 45, 4, "2026-12-27"), cgap("539", 2, 4, 10, 5, 0, "2027-01-02"), colag(10, 2, 44, "2026-12-27"), colag(8, 1, 0, "2026-12-27", add=-2),
+            cosum(4, 4, 45, 4, "2026-12-27"), cgap("539", 2, 4, 10, 5, 0, "2027-01-02"),
+            iftail("539", "尾6跟尾7同開", lambda D, j: two_tails(6, 7)(D, j) and D[j][0].isoformat() in order(), "落球第5顆加9的尾數", last_ball(9), SINCE),
+            iftail("539", "第4顆減第3顆＝8", gap_is(4, 3, 8), "4期前第3顆的尾數", ago(4, 3), SINCE),
+            colag(10, 2, 44, "2026-12-27"), colag(8, 1, 0, "2026-12-27", add=-2),
             colag(11, 1, 46, "2026-12-27")],
     "m6": [cweek("m6", 5, 4, 5, "2026-12-27"), cweek("m6", 1, 2, 5, "2026-12-27"), cpos("m6", 6, 43, 5, "2026-12-27"),
-           cgap("m6", 5, 6, 2, 1, 8, "2027-01-02")],
+           cgap("m6", 5, 6, 2, 1, 8, "2027-01-02"),
+           iftail("m6", "第4顆減第3顆＝4", gap_is(4, 3, 4), "11期前第2顆的尾數", ago(11, 2), SINCE),
+           iftail("m6", "第5顆減第4顆＝3", gap_is(5, 4, 3), "9期前第1顆的尾數", ago(9, 1), SINCE)],
     "f5": [
         dict(name="22 開在第3顆 → 下一期開第5顆的尾數", short="22在第3顆", wait="等 22 開在第3顆",
              since="2026-12-27", f=cond_pos("f5", 3, 22, 5)),
         dict(name="禮拜二第3顆的尾數 → 禮拜五再開", short="禮拜二第3顆", wait="等禮拜二開獎",
              since="2026-12-27", f=cond_week("f5", 1, 3, 4)),
         cplag(13, 5, 0, "2026-12-30", add=-1), cpweek(1, 3, 4, "2026-12-30"), cwtail("f5", 3, 3, "2026-12-31"),
+        iftail("f5", "同開兩顆尾7", lambda D, j: sum(x % 10 == 7 for x in D[j][2]) >= 2, "尾2", lambda D, j: 2, SINCE),
+        iftail("f5", "第3顆減第2顆＝3", gap_is(3, 2, 3), "第1顆的尾數", ago(1, 1), SINCE),
     ],
 }
 
@@ -363,11 +415,31 @@ def alag(g, k, p, since):
 
 AVOID = {
     "539": [alag("539", 7, 4, "2026-12-27"), alag("539", 3, 3, "2026-12-27"), akey("539", "xsum41", "2026-12-27"),
-            awk("539", 0, 4, 0, "2026-12-27")],
+            awk("539", 0, 4, 0, "2026-12-27"),
+            iftail("539", "第5顆開尾1", pos_tail(5, 1), "7期前第5顆的尾數", ago(7, 5), SINCE, True),
+            iftail("539", "01～09開3顆", zone_is(1, 9, 3), "第4加第5的尾數", lambda D, j: D[j][2][3] + D[j][2][4], SINCE, True),
+            iftail("539", "第5顆減第3顆＝16", gap_is(5, 3, 16), "第1顆加8的尾數", ago(1, 1, 8), SINCE, True)],
     "f5": [akey("f5", k, "2026-12-27") for k in ("dif51", "xsum54", "xdif53", "dif31", "sum45")] +
           [apos("f5", 1, 3, 4, "2026-12-27"), awk("f5", 3, 2, 6, "2026-12-27"), awk("f5", 2, 3, 5, "2026-12-27"),
-           apos("f5", 5, 34, 4, "2026-12-27"), apos("f5", 3, 10, 4, "2026-12-27")],
-    "m6": [awk("m6", 1, 5, 5, "2026-12-27")],
+           apos("f5", 5, 34, 4, "2026-12-27"), apos("f5", 3, 10, 4, "2026-12-27"),
+           iftail("f5", "第4顆連兩期同尾", lambda D, j: D[j][2][3] % 10 == D[j-1][2][3] % 10, "5期前第4顆的尾數", ago(5, 4), SINCE, True),
+           iftail("f5", "第5顆減第2顆＝21", gap_is(5, 2, 21), "5期前第4顆的尾數", ago(5, 4), SINCE, True),
+           iftail("f5", "尾0跟尾9同開", two_tails(0, 9), "第1顆加7的尾數", ago(1, 1, 7), SINCE, True)],
+    "m6": [awk("m6", 1, 5, 5, "2026-12-27"),
+           iftail("m6", "01～09開3顆", zone_is(1, 9, 3), "第3減第2的尾數", lambda D, j: D[j][2][2] - D[j][2][1], SINCE, True),
+           iftail("m6", "第6顆開尾5", pos_tail(6, 5), "第5顆加1的尾數", ago(1, 5, 1), SINCE, True)],
+}
+
+# 不出號碼：單一號碼本來每期就有約 87%（六合 86%）不會開，所以不跟規律牌比連續次數，只標衝突
+NOPE = {
+    "539": [ifnum("539", "尾5跟尾7同開", two_tails(5, 7), " 18", lambda D, j: 18, SINCE),
+            ifnum("539", "尾1跟尾4同開", two_tails(1, 4), "第3顆加2", ago(1, 3, 2), SINCE),
+            ifnum("539", "第5顆開尾9", pos_tail(5, 9), "上期第4顆", ago(1, 4), SINCE)],
+    "f5": [ifnum("f5", "尾2跟尾6同開", two_tails(2, 6), "4期前第5顆", ago(4, 5), SINCE),
+           ifnum("f5", "5顆總和尾數是7", sum_tail(7), " 30", lambda D, j: 30, SINCE),
+           ifnum("f5", "第2顆減第1顆＝3", gap_is(2, 1, 3), " 30", lambda D, j: 30, SINCE)],
+    "m6": [ifnum("m6", "10～19沒開", zone_is(10, 19, 0), " 20", lambda D, j: 20, SINCE),
+           ifnum("m6", "尾2跟尾4同開", two_tails(2, 4), "第3顆減1", ago(1, 3, -1), SINCE)],
 }
 
 
@@ -458,6 +530,39 @@ def avoid_data(g, D):
             rows.append(dict(dt=dt, n=D[i][2], e=next(iter(D[i][1] - set(D[i][2])), None), t=r))
     return dict(rules=out, next=[dict(t=t, why=w) for t, w in sorted(avoid_at(g, D, n, AVOID[g]).items(), key=lambda z: (-len(z[1]), z[0]))],
                 ok=ok, tot=tot, exp=round(ex, 1), rows=rows)
+
+
+def nope_at(g, D, i):
+    """第 i 期說不會出的號碼：{號碼: [規律名稱]}"""
+    by, dt = {}, draw_date(g, D, i)
+    for c in NOPE[g]:
+        s = c["f"](D, i, dt) if c["since"] <= dt.isoformat() else set()
+        if s and not paused(g, D, i, "nope", c):
+            by.setdefault(min(s), []).append(c["name"])
+    return by
+
+
+def nope_data(g, D, cards):
+    """不出號碼：清單、下一期、正式紀錄。cards＝下一期規律牌的號碼，用來標衝突"""
+    n, M, K = len(D), BIG[g], DRAWN[g]
+    rules = []
+    for c in NOPE[g]:
+        w = cond_hist(g, D, c, n, 10)
+        s = c["f"](D, n, draw_date(g, D, n))
+        rules.append(dict(name=c["name"], wait=c["wait"], hit=sum(not h for _, _, h in w), tot=len(w), exp=round(len(w) * (1 - K / M), 1),
+                          streak=hit_run(g, D, n, "nope", c), seq=[int(not h) for _, _, h in w], num=min(s) if s else None,
+                          miss=miss_run(g, D, n, "nope", c), off=paused(g, D, n, "nope", c)))
+    rules.sort(key=lambda r: (r["num"] is None, -r["streak"]))
+    rows, ok, tot = [], 0, 0
+    for i in range(n - 1, 20, -1):
+        if D[i][0].isoformat() < min((c["since"] for c in NOPE[g]), default="9"):
+            break
+        r = [dict(num=x, ok=int(x not in D[i][1]), why="／".join(w)) for x, w in sorted(nope_at(g, D, i).items())]
+        if r:
+            ok, tot = ok + sum(z["ok"] for z in r), tot + len(r)
+            rows.append(dict(dt=D[i][0].isoformat(), n=D[i][2], e=next(iter(D[i][1] - set(D[i][2])), None), t=r))
+    return dict(rules=rules, next=[dict(num=x, why=w, clash=int(x in cards)) for x, w in sorted(nope_at(g, D, n).items())],
+                ok=ok, tot=tot, exp=round(tot * (1 - K / M), 1), rows=rows)
 
 
 # ── 幾期內開：x 開在第 p 顆（由小到大）⇒ 下 w 期內開出 nums 任一顆＝準，開出就結束。since＝正式追蹤起算日 ──
@@ -686,7 +791,7 @@ def miss_run(g, D, i, kind, r):
 
 
 def limit(kind):
-    return PAUSE_AVOID if kind == "avoid" else PAUSE_AT
+    return PAUSE_AVOID if kind in ("avoid", "nope") else PAUSE_AT
 
 
 _runs = {}
@@ -805,14 +910,14 @@ def resolve(g, D, i):
     return _res[(g, i)]
 
 
-def pause_list(g, D, i, active, pairs):
-    """第 i 期開獎前不顯示的規律：{(種類, 識別): (名稱, 連續幾次沒準, 前一期之前連準幾次)}"""
+def pause_list(g, D, i, active, pairs, at):
+    """第 i 期開獎前不顯示的規律：{(種類, 識別): (名稱, 連續幾次沒準, 前一期之前連準幾次)}；第 at 期已開始追蹤的才算"""
     L = [("rule", k, ALL_RULES[g][k][0], k) for k in ALL_RULES[g] if k in keys_at(g, draw_date(g, D, i).isoformat(), active)]
     L += [("pair", k, "%02d後第%d期開%02d" % (k[0], k[1], k[2]), k) for k in pairs]
-    L += [(t, c["name"], c["name"], c) for t, cs in (("cond", COND[g]), ("avoid", AVOID[g]), ("win", WIN[g])) for c in cs]
-    out = {}
+    L += [(t, c["name"], c["name"], c) for t, cs in (("cond", COND[g]), ("avoid", AVOID[g]), ("win", WIN[g]), ("nope", NOPE[g])) for c in cs if c["since"] <= D[min(i, at)][0].isoformat()]
+    out, cut = {}, D[min(i, at)][0].isoformat() >= CUT_SINCE      # 新舊規則交接的那一期照舊規則寫，不把換規則當成「斷了」
     for kind, key, name, r in L:
-        if paused(g, D, i, kind, r) if draw_date(g, D, i).isoformat() >= CUT_SINCE else miss_run(g, D, i, kind, r) >= limit(kind):
+        if hit_run(g, D, i, kind, r) < BACK_AT if cut else miss_run(g, D, i, kind, r) >= limit(kind):
             out[(kind, key)] = (name, miss_run(g, D, i, kind, r), hit_run(g, D, i - 1, kind, r))
     return out
 
@@ -1024,7 +1129,7 @@ def replay(g, D, span):
         stop, back = [], []
         if D[i][0].isoformat() >= PAUSE_SINCE:
             cut = D[i][0].isoformat() >= CUT_SINCE
-            b0, b1 = pause_list(g, D, i, active, set(P0) | set(P1)), pause_list(g, D, i + 1, active, set(P0) | set(P1))
+            b0, b1 = pause_list(g, D, i, active, set(P0) | set(P1), i), pause_list(g, D, i + 1, active, set(P0) | set(P1), i)
             if cut:                     # 斷版規則：原本有顯示的，這期一斷就寫「斷了」；沒在顯示的不寫
                 broke = [t for t in broke if t in gbroke] + ["%s（連%d次）" % (v[0], v[2]) for k, v in b1.items() if k not in b0]
                 due_hit = [t for t, k in hkeys if k not in b0]
@@ -1069,7 +1174,10 @@ def scan(g):
     due = due_at(g, D, n, PIN_PAIR[g], COND[g])
     due_nums = [dict(num=x, why=w) for x, _, w in due]
     top = [dict(num=x, v=v) for x, v in votes_at(g, D, n, keys, due)]
-    return dict(last=log[-1]["dt"], last_n=log[-1]["n"], next=nd.isoformat(), drop=sorted(drop), clash=clash, rules=rules, gaps=gaps, pairs=pairs, conds=cond_list(g, D), avoid=avoid_data(g, D), wins=win_data(g, D),
+    cards = {d["num"] for d in due_nums} | {d["num"] for d in top}
+    wins = win_data(g, D)
+    cards |= {x for r in wins["rules"] if r["open"] and not r["off"] for x in r["nums"] if x % 10 not in drop}
+    return dict(last=log[-1]["dt"], last_n=log[-1]["n"], next=nd.isoformat(), drop=sorted(drop), clash=clash, rules=rules, gaps=gaps, pairs=pairs, conds=cond_list(g, D), avoid=avoid_data(g, D), wins=wins, nope=nope_data(g, D, cards),
                 due=due_nums, top=top, log=log[::-1], track=track(g, D), toptrack=top_track(g, D))
 
 
@@ -1212,7 +1320,7 @@ def show():
                 continue
             print("  幾期內 %s 近%d次中%d（隨機%.1f）連%d → %s" % (r["name"], r["tot"], r["hit"], r["exp"], r["streak"],
                   "、".join("%s 觸發，剩%d期（到 %s）" % (o["dt"], o["left"], o["end"]) for o in r["open"]) or r["wait"]))
-        off = [(r.get("name") or "%02d後第%d期開%02d" % (r["x"], r["k"], r["y"]), r["miss"]) for L in (S["rules"], S["pairs"], S["conds"], S["wins"]["rules"], S["avoid"]["rules"]) for r in L if r["off"] and r["streak"] < BACK_AT]
+        off = [(r.get("name") or "%02d後第%d期開%02d" % (r["x"], r["k"], r["y"]), r["miss"]) for L in (S["rules"], S["pairs"], S["conds"], S["wins"]["rules"], S["avoid"]["rules"], S["nope"]["rules"]) for r in L if r["off"] and r["streak"] < BACK_AT]
         print("斷版不顯示：", "、".join("%s（連%d次沒準）" % z for z in off) or "無")
         for z in S["clash"]:
             print("衝突：不出尾%d（連%d，%s） vs %s（連%d，%s） → %s" % (z["t"], z["a"], z["avoid"], z["rule"], z["b"], ff(z["nums"]),
@@ -1220,6 +1328,10 @@ def show():
         if S["wins"]["rules"]:
             print("幾期內開追蹤：%d 次準 %d 次（隨機約 %s）" % (S["wins"]["tot"], S["wins"]["ok"], S["wins"]["exp"]))
         print("不出尾數追蹤：%d 次準 %d 次（隨機約 %s）" % (S["avoid"]["tot"], S["avoid"]["ok"], S["avoid"]["exp"]))
+        for r in S["nope"]["rules"]:
+            if not r["off"]:
+                print("  不出號 %s 近%d次準%d（隨機%.1f）連%d → %s" % (r["name"], r["tot"], r["hit"], r["exp"], r["streak"], "%02d" % r["num"] if r["num"] else r["wait"]))
+        print("不出號碼：", " ".join("%02d%s" % (z["num"], "⚠️衝突" if z["clash"] else "") for z in S["nope"]["next"]) or "無", "｜追蹤 %d 次準 %d 次（隨機約 %s）" % (S["nope"]["tot"], S["nope"]["ok"], S["nope"]["exp"]))
         print("重疊：", " ".join("%02d(%d)" % (t["num"], t["v"]) for t in S["top"]))
         for e in S["log"][:5]:
             print(" ", e["dt"], ff(e["n"]), {k: e[k] for k in ("broke", "new", "hit", "cool", "stop", "back") if e[k]})

@@ -77,6 +77,11 @@
           ${r.streak ? `<span class="ru-tag">連 ${r.streak} 次沒開</span>` : offTag(r, '有開')}
           <span class="ru-seq" title="近 10 次，左舊右新">${r.seq.map(x => `<i class="${x ? 'on' : ''}"></i>`).join('')}</span>
           <span class="ru-note">近 ${r.tot} 次沒開 ${r.hit} 次（隨機約 ${r.exp}）｜${r.tail === null ? r.wait : `這期 <b>尾 ${r.tail}</b>`}</span></div></div>`).join('')}</div>` : ''}
+      ${G.nope && live(G.nope.rules).length ? `<div class="ru-card"><h3>⛔ 不出的號碼</h3>${none(`條件成立後，下一期看哪一顆不會開。任何一顆號碼本來每期就有約 ${game === 'm6' ? 86 : 87}% 不會開，所以很容易連很久。跟規律牌衝突只標出來，不拿掉規律牌。下面是 ${md(G.next)} 這期。`)}
+        ${G.nope.next.map(a => `<div class="ru-head"><span class="ru-ball no">不出 ${f2(a.num)}</span><span class="ru-note">${a.why.length} 條規律點到${a.clash ? '｜⚠️ 跟規律牌衝突' : ''}</span></div>`).join('') || none('這期沒有。')}
+        ${live(G.nope.rules).map(r => `<div class="ru-row"><div class="ru-head"><b>${r.name}</b><span class="ru-tag">連 ${r.streak} 次沒開</span>
+          <span class="ru-seq" title="近 10 次，左舊右新">${r.seq.map(x => `<i class="${x ? 'on' : ''}"></i>`).join('')}</span>
+          <span class="ru-note">近 ${r.tot} 次沒開 ${r.hit} 次（隨機約 ${r.exp}）｜${r.num === null ? r.wait : `這期 <b>${f2(r.num)}</b>`}</span></div></div>`).join('')}</div>` : ''}
       <div class="ru-card"><h3>📝 最近 10 期的變化</h3>${G.log.map(log).join('')}</div>
       <div class="ru-card"><div class="ru-note">這頁整理<b>近期走勢</b>，跟「🎯 選號」的 A/B/C/D 四組是分開的。斷了的規律不顯示，只在上面的「最近變化」記一行。
         規律是從很多種組合裡找出來的，${game === 'm6' ? '六合彩有沒有開含特別號，位置（第幾顆）只算主 6 碼；下期日期照二、四、六推算，當天沒開隔天就往後推，禮拜六沒開會順延到禮拜日（算同一期）。' : ''}近期常出現不代表下一期機率比較高，僅供參考，不構成任何選號建議。</div></div>
@@ -143,6 +148,11 @@
         <div class="ru-note">${G.avoid.tot ? `${G.avoid.tot} 次裡 <b>${G.avoid.ok} 次真的沒開</b>（${pct([G.avoid.ok, G.avoid.tot])}），隨機約 ${G.avoid.exp} 次。` : '還沒有開獎結果，開獎後自動結算。'}</div>
         ${G.avoid.rows.slice(0, 20).map(r => `<div class="ru-row"><div class="ru-head"><b>${md(r.dt)}</b><span class="ru-note">開 ${r.n.map(f2).join(' ')}${r.e ? ' 特' + f2(r.e) : ''}</span></div>
           <div class="ru-note">${r.t.map(x => `尾 ${x.t} ${x.ok ? '✓ 沒開' : '✗ 有開'}`).join('｜')}</div></div>`).join('')}` : ''}
+      ${G.nope && G.nope.rules.length ? `<h3 style="margin-top:14px">⛔ 不出的號碼（1/2 起）</h3>
+        <div class="ru-head"><b>⏳ ${md(G.next)}</b>${G.nope.next.map(a => `<span class="ru-ball no">不出 ${f2(a.num)}</span>`).join('') || '<span class="ru-note">這期沒有</span>'}</div>
+        <div class="ru-note">${G.nope.tot ? `${G.nope.tot} 次裡 <b>${G.nope.ok} 次真的沒開</b>（${pct([G.nope.ok, G.nope.tot])}），隨機約 ${G.nope.exp} 次。` : '還沒有開獎結果，開獎後自動結算。'}</div>
+        ${G.nope.rows.slice(0, 20).map(r => `<div class="ru-row"><div class="ru-head"><b>${md(r.dt)}</b><span class="ru-note">開 ${r.n.map(f2).join(' ')}${r.e ? ' 特' + f2(r.e) : ''}</span></div>
+          <div class="ru-note">${r.t.map(x => `${f2(x.num)} ${x.ok ? '✓ 沒開' : '✗ 有開'}`).join('｜')}</div></div>`).join('')}` : ''}
       <div class="ru-note" style="margin-top:8px">同一期同一顆被兩條規律點到只算一顆，分類各算一次。${game === 'm6' ? '六合彩含特別號。' : ''}回推只算當時系統自動判定的規律，不含後來人工保留的帶號（那些是看過結果才挑的，算進去會虛高）。僅供參考，不構成任何選號建議。</div>
     </div>${topCard}`;
   };
