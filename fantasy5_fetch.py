@@ -30,6 +30,13 @@ import pick_engine  # 4×3 選號引擎（sfg-v1 2026-08-09 起；現行 sfg-v6 
 GAME = 'f5'
 
 DATA_FILE = Path(__file__).parent / "data_f5.js"
+
+
+def tw_dt(d):
+    """資料檔存美國日期；訊息一律顯示台灣日期（＋1 天，2027-01-01 鈞洋要求）"""
+    from datetime import date as _d, timedelta as _t
+    return (_d.fromisoformat(d) + _t(days=1)).isoformat() if d else d
+
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"
 }
@@ -313,7 +320,7 @@ def update_html(new_draws: list, dry_run: bool = False,
         return
 
     print("新增：" + "、".join(
-        f"Draw{d['p']}({d['dt']})({','.join(str(n).zfill(2) for n in d['n'])})"
+        f"Draw{d['p']}(台灣 {tw_dt(d['dt'])})({','.join(str(n).zfill(2) for n in d['n'])})"
         for d in actually_new
     ))
 
@@ -406,16 +413,16 @@ def update_html(new_draws: list, dry_run: bool = False,
         ))
 
     if dry_run:
-        print(f"\n[Dry Run] 將更新至 Draw {newest}（{newest_dt}），共 {total} 期，不寫入")
+        print(f"\n[Dry Run] 將更新至 Draw {newest}（台灣 {tw_dt(newest_dt)}），共 {total} 期，不寫入")
         return
 
     DATA_FILE.write_text(html, encoding="utf-8")
-    print(f"\n✅ 已更新 → Draw {newest}（{newest_dt}），共 {total} 期（{today}）")
+    print(f"\n✅ 已更新 → Draw {newest}（台灣 {tw_dt(newest_dt)}），共 {total} 期（{today}）")
 
     # ── Git commit + push ─────────────────────────────────────
     repo = DATA_FILE.parent
     new_info = ", ".join(
-        f"Draw{d['p']}({d['dt']})({','.join(f'{n:02d}' for n in d['n'])})"
+        f"Draw{d['p']}(台灣 {tw_dt(d['dt'])})({','.join(f'{n:02d}' for n in d['n'])})"
         for d in actually_new
     )
     msg = f"F5 新增 {new_info}"
@@ -443,7 +450,7 @@ def main():
     html = DATA_FILE.read_text(encoding="utf-8")
     current_latest = read_current_latest(html)
     latest_date = draw_to_date(current_latest)
-    print(f"目前最新：Draw {current_latest}（{latest_date}）")
+    print(f"目前最新：Draw {current_latest}（台灣 {tw_dt(str(latest_date)) if latest_date else latest_date}）")
     print("抓取中...")
 
     draws = fetch_draws(current_latest)

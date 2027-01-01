@@ -49,8 +49,9 @@
 
   // 🔢 尾數連續每週都有開（2026-12-16 鈞洋要求）
   function tailCard(G, cols, cur, upto) {
-    const T = G.tails || [];
+    const T = (G.tails || []).filter(x => x.weeks >= 2);      // 只列還在連續的，斷了不顯示（2027-01-01 鈞洋）
     if (!T.length) return '';
+    const on = T.map(x => x.t).sort((a, b) => a - b);
     const pct = p => p >= 0.995 ? '幾乎必然' : p >= 0.1 ? `${Math.round(p * 100)}%` : p >= 0.01 ? `${(p * 100).toFixed(1)}%` : `約 1/${Math.round(1 / p)}`;
     const rows = T.map(x => {
       const all = x.total && x.weeks === x.total;
@@ -63,13 +64,13 @@
     }).join('');
     const tc = (w, t) => w.nums.filter(n => n % 10 === t).reduce((a, n) => a + (w.cnt[n] || 0), 0);
     const grid = `<table class="heat"><tr><th>尾</th>${cols.map(w => `<th>${mdh(w.start)}</th>`).join('')}${cur ? '<th>本<br>週</th>' : ''}<th>週數</th></tr>
-      ${[0,1,2,3,4,5,6,7,8,9].map(t => { const k = cols.filter(w => tc(w, t) > 0).length;
+      ${on.map(t => { const k = cols.filter(w => tc(w, t) > 0).length;
         return `<tr class="${k === cols.length ? 'all' : ''}"><td class="n">${t}</td>
         ${cols.map(w => { const c = tc(w, t); return `<td class="c">${c ? `<span style="background:${shade(c)}">${c}</span>` : ''}</td>`; }).join('')}
         ${cur ? (() => { const c = tc(cur, t); return `<td class="c cur">${c ? `<span style="background:${shade(c)};opacity:.55">${c}</span>` : '<span></span>'}</td>`; })() : ''}
         <td class="k">${k}/${cols.length}</td></tr>`; }).join('')}</table>`;
     return `<div class="wk-card"><h3>🔢 尾數：連續每週都有開（到 ${upto} 為止）</h3>
-      <div class="wk-note">尾數＝個位數（例：尾 3＝03、13、23、33${G.M > 39 ? '、43' : ''}）。尾數比單一號碼容易開得多，一週有開的機率通常超過 ${G.M > 39 ? '80' : '95'}%，所以連很多週很正常；
+      <div class="wk-note">尾數＝個位數（例：尾 3＝03、13、23、33${G.M > 39 ? '、43' : ''}）。尾數比單一號碼容易開得多，一週有開的機率通常超過 ${G.M > 39 ? '80' : '95'}%，所以連很多週很正常；只列還在連續的尾數，斷了就不顯示；
         「隨機下連這麼久」＝純隨機時單一尾數能連這麼多週的機率。${G.first ? `「最長紀錄」從 ${G.first.replace(/-/g, '/')} 那週（資料最早一週）算起。` : ''}</div>
       <div class="wk-grid"><table><tr><th>尾數</th><th style="text-align:left">目前連續</th><th>最長紀錄</th><th>斷過幾週</th><th>隨機下<br>連這麼久</th></tr>${rows}</table></div>
       <h3 style="margin-top:12px">最近 ${cols.length} 週，每個尾數開出幾顆</h3>

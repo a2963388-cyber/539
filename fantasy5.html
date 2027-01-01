@@ -199,9 +199,9 @@ input, select, textarea { font-size: 16px !important; }  /* iOS 聚焦自動放�
 <script>document.write('<script src="data_coinc.js?v=' + Date.now() + '"><\/script>');</script>
 <script src="coinc_tab.js?v=20261227a"></script>
 <script>document.write('<script src="data_weekly.js?v=' + Date.now() + '"><\/script>');</script>
-<script src="weekly_tab.js?v=20261227a"></script>
+<script src="weekly_tab.js?v=20270101b"></script>
 <script>document.write('<script src="data_rules.js?v=' + Date.now() + '"><\/script>');</script>
-<script src="rules_tab.js?v=20270101a"></script>
+<script src="rules_tab.js?v=20270101b"></script>
 <script src="addsub_tab.js?v=20261227b"></script>
 <script>
 // ── CONSTANTS ──────────────────────────────────────────────
@@ -217,13 +217,15 @@ let rec = [], st = {}, retHist = {}, conStat = {}, ANNUAL = null;
 
 // 期號→開獎日期（2026-11-27 鈞洋要求「每期都要有日期，不要只有期號」）
 // 從 BASE_REC 查：瀏覽器 localStorage 存的舊 rec 沒有 dt 也查得到；手動輸入、查不到的期數回空字串
+// data_f5.js 存的是美國日期，畫面一律顯示台灣日期（＋1 天，2027-01-01 鈞洋要求）；只在這裡換算，原始資料不動
+const twDay = d => { const t = new Date(d + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + 1); return t.toISOString().slice(0, 10); };
 let _dtMap = null;
 function dtOf(p) {
   if (!_dtMap) {
     _dtMap = {};
-    (typeof BASE_REC !== 'undefined' ? BASE_REC : []).forEach(r => { if (r.dt) _dtMap[r.p] = r.dt; });
+    (typeof BASE_REC !== 'undefined' ? BASE_REC : []).forEach(r => { if (r.dt) _dtMap[r.p] = twDay(r.dt); });
   }
-  if (!_dtMap[p]) { const r = (rec || []).find(x => x.p == p && x.dt); if (r) _dtMap[p] = r.dt; }
+  if (!_dtMap[p]) { const r = (rec || []).find(x => x.p == p && x.dt); if (r) _dtMap[p] = twDay(r.dt); }
   return _dtMap[p] || '';
 }
 // full=true → 2026/11/26（四）；否則 11/26（四）
@@ -1641,7 +1643,7 @@ function resetAll(){
   _histFull=null; _histFullLoading=false;
   load();
   updateHdr();
-  alert(`✅ 已重設完成！\n第 ${rec[0].p} 期（${rec[0].dt||""}），共 ${rec.length} 筆。\n本機追加的兌獎紀錄已清除。`);
+  alert(`✅ 已重設完成！\n第 ${rec[0].p} 期（${dtOf(rec[0].p)}），共 ${rec.length} 筆。\n本機追加的兌獎紀錄已清除。`);
   go('pick');
 }
 
