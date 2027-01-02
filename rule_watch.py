@@ -377,6 +377,17 @@ def cyc(g, src, p, k, c, a, b, plus=False):
                 wait="每%d期看一次，還沒輪到" % c, since=SINCE, f=f)
 
 
+def chtail(g, src, p, t, k, since):
+    """合尾數（2027-01-02 鈞洋提供的版路）：每期都看，往前 k 期第 p 顆（src＝大小／落球）的尾數，合 t 的那個尾數會開"""
+    def f(D, i, dt):
+        d = D[i-k]
+        v = order().get(d[0].isoformat()) if src == "落球" else d[2]
+        return tail_nums(g, (t - v[p-1]) % 10) if v else set()
+    nm = "%s第%d顆 尾數合%d" % (src, p, t)
+    return dict(name="%s → %s開這個尾數" % (nm, "下一期" if k == 1 else "第%d期後" % k), short="%d期前%s" % (k, nm),
+                wait="每期都看，等落球順序補上", lag=True, since=since, f=f)
+
+
 def last_ball(add):
     """539 上期落球第 5 顆加 add；那期還沒有落球順序時回 None"""
     return lambda D, j: order()[D[j][0].isoformat()][4] + add
@@ -398,12 +409,15 @@ COND = {
             cyc("539", "落球", 2, 3, 6, 58, 41), cyc("539", "落球", 3, 4, 4, 46, 31),
             iftail("539", "尾6跟尾7同開", lambda D, j: two_tails(6, 7)(D, j) and D[j][0].isoformat() in order(), "落球第5顆加9的尾數", last_ball(9), SINCE),
             iftail("539", "第4顆減第3顆＝8", gap_is(4, 3, 8), "4期前第3顆的尾數", ago(4, 3), SINCE),
+            chtail("539", "", 2, 6, 3, SINCE), chtail("539", "落球", 5, 1, 1, SINCE),
+            chtail("539", "", 4, 2, 6, SINCE), chtail("539", "落球", 4, 6, 2, SINCE),
             colag(10, 2, 44, "2026-12-27"), colag(8, 1, 0, "2026-12-27", add=-2),
             colag(11, 1, 46, "2026-12-27")],
     "m6": [cweek("m6", 5, 4, 5, "2026-12-27"), cweek("m6", 1, 2, 5, "2026-12-27"), cpos("m6", 6, 43, 5, "2026-12-27"),
            cgap("m6", 5, 6, 2, 1, 8, "2027-01-02"),
            cyc("m6", "", 5, 5, 4, 46, 52), cyc("m6", "", 4, 1, 3, 48, 71), cyc("m6", "", 2, 5, 1, 11, 14, True),
            cyc("m6", "", 2, 2, 2, 5, -10, True), cyc("m6", "", 6, 7, 6, 1, -28, True),
+           chtail("m6", "", 6, 6, 8, SINCE), chtail("m6", "", 4, 2, 10, SINCE), chtail("m6", "", 2, 1, 3, SINCE),
            iftail("m6", "第4顆減第3顆＝4", gap_is(4, 3, 4), "11期前第2顆的尾數", ago(11, 2), SINCE),
            iftail("m6", "第5顆減第4顆＝3", gap_is(5, 4, 3), "9期前第1顆的尾數", ago(9, 1), SINCE)],
     "f5": [
@@ -415,6 +429,7 @@ COND = {
         cyc("f5", "", 3, 1, 7, 48, 20), cyc("f5", "", 5, 2, 7, 53, 42), cyc("f5", "", 3, 1, 5, 46, 33),
         cyc("f5", "", 2, 7, 5, 40, 30), cyc("f5", "", 1, 4, 2, 26, 40), cyc("f5", "", 5, 3, 4, 56, 64),
         cyc("f5", "", 3, 1, 4, -6, -1, True),
+        chtail("f5", "", 1, 5, 5, "2027-01-03"), chtail("f5", "", 2, 0, 13, "2027-01-03"), chtail("f5", "", 2, 8, 10, "2027-01-03"),
         iftail("f5", "同開兩顆尾7", lambda D, j: sum(x % 10 == 7 for x in D[j][2]) >= 2, "尾2", lambda D, j: 2, SINCE),
         iftail("f5", "第3顆減第2顆＝3", gap_is(3, 2, 3), "第1顆的尾數", ago(1, 1), SINCE),
     ],
